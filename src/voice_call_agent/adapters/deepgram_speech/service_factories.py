@@ -22,17 +22,23 @@ def flux_stt_factory(settings: SpeechSettings, language: Language) -> Callable[[
     a pause, before the rest of the sentence. `eot_timeout_ms` is the silence after which Flux ends
     the turn anyway: its default, 5 s, left a caller who paused mid-sentence waiting over 6 s
     (manifest §10).
+
+    With `eager_eot_threshold`, Flux also predicts the end of a turn and Pipecat starts the model
+    on that prediction: the answer is held until the turn ends and thrown away if the caller goes
+    on, and a prediction that leads to a function call is cancelled before the function runs.
     """
     api_key = settings.deepgram_api_key.get_secret_value()
 
     def create() -> STTService:
         return DeepgramFluxSTTService(
             api_key=api_key,
+            enable_eager_end_of_turn=settings.eager_eot_threshold is not None,
             settings=DeepgramFluxSTTService.Settings(
                 model=settings.stt_model,
                 language_hints=[language],
                 eot_threshold=settings.eot_threshold,
                 eot_timeout_ms=settings.eot_timeout_ms,
+                eager_eot_threshold=settings.eager_eot_threshold,
             ),
         )
 

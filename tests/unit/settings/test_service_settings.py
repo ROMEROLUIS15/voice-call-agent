@@ -94,3 +94,15 @@ def test_speech_ends_a_paused_turn_after_two_and_a_half_seconds_unless_configure
     assert make_service_settings(stt_eot_timeout_ms=1800).speech().eot_timeout_ms == 1800
     with pytest.raises(ValidationError):
         make_service_settings(stt_eot_timeout_ms=100)
+
+
+def test_flux_eager_end_of_turn_is_off_unless_a_threshold_is_configured() -> None:
+    assert make_service_settings().speech().eager_eot_threshold is None
+    assert make_service_settings(stt_eager_eot_threshold=0.5).speech().eager_eot_threshold == 0.5
+
+
+@pytest.mark.parametrize("threshold", [0.2, 0.8, 0.9])
+def test_an_eager_threshold_must_lie_below_the_end_of_turn_threshold(threshold: float) -> None:
+    # A prediction at or above the end of turn's own confidence would never come before it.
+    with pytest.raises(ValidationError):
+        make_service_settings(stt_eager_eot_threshold=threshold)

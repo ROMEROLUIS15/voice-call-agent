@@ -345,7 +345,12 @@ what the model reads or says needs model evals (`--write-baseline`, about 0.40 U
    `phrases.toml`, the model waits. Model evals and a practice call with a closed day.
 3. **Flux's eager end of turn** (`enable_eager_end_of_turn`), measured alone: speech-to-text
    p50 is 581 ms. Read Pipecat's Flux service first: an eager end of turn may start a model
-   request that is thrown away when the caller goes on, which costs tokens.
+   request that is thrown away when the caller goes on, which costs tokens. (2026-11-19: behind
+   `STT_EAGER_EOT_THRESHOLD`, off; Pipecat holds the early answer until the turn ends and cancels
+   one that wants a function call, so it can shorten only turns without one. Each trace counts
+   the predictions and withdrawals. Next: practice calls with it on, compared by turn total with
+   the call of 2026-11-16, whose turns without a function call took 0.76 to 1.30 s; the cost is
+   checked against OpenRouter's own usage, since a withdrawn request may report no tokens.)
 4. **Watch for event loop stalls**: none in the 2026-10-31 practice calls. If
    `EVENT_LOOP_STALLED` appears, its `blocked_at` names the blocking call; fix it then.
 5. **Cronix's disk IO** (the maintainer): once the dashboard's Disk IO Balance stays high,

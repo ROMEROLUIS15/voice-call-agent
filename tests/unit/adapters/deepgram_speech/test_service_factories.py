@@ -9,6 +9,7 @@ from pipecat.services.deepgram.flux.stt import DeepgramFluxSTTService, DeepgramF
 from pipecat.services.deepgram.tts import DeepgramTTSService, DeepgramTTSSettings
 from pipecat.tests.utils import run_test
 from pipecat.transcriptions.language import Language
+from pipecat.turns.user_turn_strategies import EagerUserTurnStrategies
 from pydantic import SecretStr
 from websockets.protocol import State
 
@@ -37,6 +38,25 @@ def test_flux_uses_the_multilingual_model_with_the_language_hint() -> None:
     assert stt_settings.language_hints == [Language.ES]
     assert stt_settings.eot_threshold == 0.8
     assert stt_settings.eot_timeout_ms == 2500
+
+
+def test_flux_answers_no_predicted_end_of_turn_by_default() -> None:
+    stt = flux_stt_factory(SETTINGS, Language.ES)()
+    assert isinstance(stt, DeepgramFluxSTTService)
+    assert not stt.eager_end_of_turn_enabled
+    assert cast(DeepgramFluxSTTSettings, stt._settings).eager_eot_threshold is None
+    strategies = stt.service_metadata_frame().user_turn_strategies
+    assert not isinstance(strategies, EagerUserTurnStrategies)
+
+
+def test_flux_answers_a_predicted_end_of_turn_above_the_configured_threshold() -> None:
+    settings = SETTINGS.model_copy(update={"eager_eot_threshold": 0.5})
+    stt = flux_stt_factory(settings, Language.ES)()
+    assert isinstance(stt, DeepgramFluxSTTService)
+    assert stt.eager_end_of_turn_enabled
+    assert cast(DeepgramFluxSTTSettings, stt._settings).eager_eot_threshold == 0.5
+    strategies = stt.service_metadata_frame().user_turn_strategies
+    assert isinstance(strategies, EagerUserTurnStrategies)
 
 
 def test_each_call_gets_its_own_services() -> None:

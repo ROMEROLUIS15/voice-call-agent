@@ -18,6 +18,7 @@ from voice_call_agent.observability.cost_estimation import PriceTable, estimate_
 from voice_call_agent.observability.error_taxonomy import ErrorCode, ErrorSpec
 from voice_call_agent.observability.latency_tracking import CallLatencyTracker
 from voice_call_agent.observability.pipeline_observers import (
+    EagerTurnObserver,
     ProviderErrorObserver,
     SilentReplyObserver,
     UsageObserver,
@@ -40,6 +41,7 @@ class CallTraceRecorder:
         self._started = time.monotonic()
         self._latency = CallLatencyTracker(context)
         self._usage = UsageObserver()
+        self._eager = EagerTurnObserver()
         self._errors: Counter[ErrorCode] = Counter()
         self._upstreams: Counter[str] = Counter()
         self._writes: list[WriteDecision] = []
@@ -49,6 +51,7 @@ class CallTraceRecorder:
         self.observers: list[BaseObserver] = [
             self._latency.observer,
             self._usage,
+            self._eager,
             ProviderErrorObserver(),
             self._replies,
         ]
@@ -102,6 +105,7 @@ class CallTraceRecorder:
             greeting_ms=self._latency.greeting_ms,
             turns=list(self._latency.turns),
             caller_turns=self._usage.caller_turns,
+            eager_turns=self._eager.turns.model_copy(),
             errors=[
                 RecordedError(code=code, kind=self._specs[code].kind, count=count)
                 for code, count in sorted(self._errors.items())
