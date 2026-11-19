@@ -306,7 +306,7 @@ fixed (constitution §16).
 | Signal | What it holds | Where |
 |---|---|---|
 | **Error codes** | Every error has a code and a kind (real failure or expected outcome), defined in `observability/error_taxonomy.py` and reported through `report_error` | Structured JSON logs; Sentry issues for real failures |
-| **Call trace** | One per call: prompt and model versions, latency per turn and per segment (from Pipecat's latency breakdown), provider usage, estimated cost, which upstream served each model response, write decisions and the duration of each backend request | `var/call_traces.jsonl` (`CALL_TRACE_LOG_PATH`); a Sentry transaction per call |
+| **Call trace** | One per call: prompt and model versions, latency per turn and per segment (from Pipecat's latency breakdown), provider usage, estimated cost, which upstream served each model response, write decisions, the duration of each backend request, and the ends of turn Flux predicted and withdrew (`eager_turns`, with `STT_EAGER_EOT_THRESHOLD`) | `var/call_traces.jsonl` (`CALL_TRACE_LOG_PATH`); a Sentry transaction per call |
 | **Backend timing** | Each scheduling request: operation, start, duration, outcome | The trace's `backend_requests`; Sentry `scheduling.request` spans and the `voice.scheduling.request` metric |
 | **Event loop stalls** | Where the loop was blocked | `EVENT_LOOP_STALLED` error code |
 | **Alerts** | Production monitors | [`docs/observability/alerts.md`](docs/observability/alerts.md) |

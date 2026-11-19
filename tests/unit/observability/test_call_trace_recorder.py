@@ -1,6 +1,8 @@
 from datetime import UTC, datetime
 
 from pipecat.frames.frames import (
+    EagerEndOfTurnCancelFrame,
+    EagerTranscriptionFrame,
     ErrorFrame,
     InterruptionFrame,
     LLMFullResponseEndFrame,
@@ -8,13 +10,14 @@ from pipecat.frames.frames import (
     LLMTextFrame,
     MetricsFrame,
     TranscriptionFrame,
+    UserStoppedSpeakingFrame,
 )
 from pipecat.metrics.metrics import LLMTokenUsage, LLMUsageMetricsData, TTSUsageMetricsData
 from pipecat.observers.base_observer import FramePushed
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
 from tests.call_trace_factory import SERVICES
-from voice_call_agent.observability.call_trace import BackendRequest
+from voice_call_agent.observability.call_trace import BackendRequest, EagerTurns
 from voice_call_agent.observability.call_trace_recorder import CallTraceRecorder
 from voice_call_agent.observability.cost_estimation import load_price_table
 from voice_call_agent.observability.error_reporting import errors_recorded_by, report_error
@@ -95,6 +98,30 @@ async def test_usage_observer_adds_provider_usage_and_caller_turns() -> None:
     assert (observer.usage.llm_input_tokens, observer.usage.llm_output_tokens) == (100, 20)
     assert observer.usage.tts_characters == 42
     assert observer.caller_turns == 1
+
+
+def _prediction() -> EagerTranscriptionFrame:
+    return EagerTranscriptionFrame("quiero un corte", "user", "now")
+
+
+async def test_the_trace_counts_kept_and_withdrawn_end_of_turn_predictions() -> None:
+    recorder = _recorder()
+    frames = [
+        _prediction(),
+        UserStoppedSpeakingFrame(),  # The turn ended as predicted: the answer is kept.
+        _prediction(),
+        EagerEndOfTurnCancelFrame(),  # The caller went on: the answer is thrown away,
+        EagerEndOfTurnCancelFrame(),  # and the language model repeats the withdrawal.
+        UserStoppedSpeakingFrame(),
+    ]
+    for frame in frames:
+        for observer in recorder.observers:
+            await observer.on_push_frame(_pushed(frame))
+    assert recorder.finish().eager_turns == EagerTurns(predicted=2, withdrawn=1)
+
+
+def test_a_call_without_predictions_records_none() -> None:
+    assert _recorder().finish().eager_turns == EagerTurns(predicted=0, withdrawn=0)
 
 
 async def test_error_frames_become_coded_errors_of_the_call() -> None:

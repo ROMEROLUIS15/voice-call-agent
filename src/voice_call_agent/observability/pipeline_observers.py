@@ -1,9 +1,11 @@
-"""Pipeline observers that feed the call trace: provider usage, caller turns, provider errors and
-replies that said nothing."""
+"""Pipeline observers that feed the call trace: provider usage, caller turns, predicted ends of
+turn, provider errors and replies that said nothing."""
 
 from collections.abc import Awaitable, Callable
 
 from pipecat.frames.frames import (
+    EagerEndOfTurnCancelFrame,
+    EagerTranscriptionFrame,
     ErrorFrame,
     FunctionCallsStartedFrame,
     InterruptionFrame,
@@ -12,6 +14,7 @@ from pipecat.frames.frames import (
     LLMTextFrame,
     MetricsFrame,
     TranscriptionFrame,
+    UserStoppedSpeakingFrame,
 )
 from pipecat.metrics.metrics import LLMUsageMetricsData, STTUsageMetricsData, TTSUsageMetricsData
 from pipecat.observers.base_observer import BaseObserver, FramePushed
@@ -20,7 +23,7 @@ from pipecat.services.llm_service import LLMService
 from pipecat.services.stt_service import STTService
 from pipecat.services.tts_service import TTSService
 
-from voice_call_agent.observability.call_trace import ProviderUsage
+from voice_call_agent.observability.call_trace import EagerTurns, ProviderUsage
 from voice_call_agent.observability.error_reporting import report_error
 from voice_call_agent.observability.error_taxonomy import ErrorCode
 
@@ -52,6 +55,31 @@ class UsageObserver(BaseObserver):
             self.usage.stt_audio_seconds += metric.value.audio_seconds
         elif isinstance(metric, TTSUsageMetricsData):
             self.usage.tts_characters += metric.value
+
+
+class EagerTurnObserver(BaseObserver):
+    """Counts the ends of turn the speech-to-text predicted and the ones it withdrew.
+
+    A prediction starts a model request ahead of the turn's end; when the caller goes on, the
+    answer is thrown away and its tokens are spent anyway (manifest §10). One withdrawal can
+    arrive as several cancel frames, so only the first after a prediction counts.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(observe_every_push=False)
+        self.turns = EagerTurns()
+        self._pending = False
+
+    async def on_push_frame(self, data: FramePushed) -> None:
+        frame = data.frame
+        if isinstance(frame, EagerTranscriptionFrame):
+            self.turns.predicted += 1
+            self._pending = True
+        elif isinstance(frame, EagerEndOfTurnCancelFrame) and self._pending:
+            self.turns.withdrawn += 1
+            self._pending = False
+        elif isinstance(frame, UserStoppedSpeakingFrame):
+            self._pending = False
 
 
 class ProviderErrorObserver(BaseObserver):

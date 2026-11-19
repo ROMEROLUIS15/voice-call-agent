@@ -83,6 +83,14 @@ class ProviderUsage(BaseModel):
     tts_characters: int = 0
 
 
+class EagerTurns(BaseModel):
+    """The ends of turn the speech-to-text predicted, each answered ahead of the turn's end."""
+
+    predicted: int = 0
+    withdrawn: int = 0
+    """Predictions the caller went on from: each started a model request thrown away."""
+
+
 class CostEstimate(BaseModel):
     usd: float
     complete: bool
@@ -110,6 +118,7 @@ class CallTrace(BaseModel):
     greeting_ms: float | None
     turns: list[TurnLatency]
     caller_turns: int
+    eager_turns: EagerTurns = Field(default_factory=EagerTurns)
     errors: list[RecordedError]
     writes: list[WriteDecision] = Field(default_factory=list)
     backend_requests: list[BackendRequest] = Field(default_factory=list)

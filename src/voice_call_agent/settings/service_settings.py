@@ -13,6 +13,7 @@ from limits import parse
 from pydantic import Field, HttpUrl, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from voice_call_agent.settings.development_only import refuse_development_only
 from voice_call_agent.settings.sections import (
     CallSupervisionSettings,
     CallTraceLogSettings,
@@ -58,6 +59,9 @@ class ServiceSettings(BaseSettings):
     """Flux's end-of-turn confidence: higher waits longer before answering (manifest §10)."""
     stt_eot_timeout_ms: int = Field(default=2500, ge=500, le=10_000)
     """Silence after which Flux ends the turn whatever its confidence (manifest §10)."""
+    stt_eager_eot_threshold: float | None = Field(default=None, ge=0.3, le=0.9)
+    """Flux's predicted end of turn: the model starts on a prediction above this confidence and
+    its answer is thrown away if the caller goes on. Off until measured (manifest §10)."""
     tts_voice: str = "aura-2-selena-es"
 
     llm_provider: LanguageModelProvider = LanguageModelProvider.OPENROUTER
@@ -132,31 +136,22 @@ class ServiceSettings(BaseSettings):
             self.whatsapp_verify_token,
         )
         self._check_scheduling_api()
-        if self.browser_practice_enabled and self.environment is DeploymentEnvironment.PRODUCTION:
-            raise UnsafeSettingsError(
-                "BROWSER_PRACTICE_ENABLED needs ENVIRONMENT=development: the entry has no "
-                "authentication"
+        eager = self.stt_eager_eot_threshold
+        if eager is not None and eager >= self.stt_eot_threshold:
+            raise ValueError(
+                "STT_EAGER_EOT_THRESHOLD must be below STT_EOT_THRESHOLD: a prediction needs less "
+                "confidence than the end of turn it comes before"
             )
-        if (
-            self.scheduling_backend is SchedulingBackendKind.PRACTICE
-            and self.environment is DeploymentEnvironment.PRODUCTION
-        ):
-            raise UnsafeSettingsError(
-                "SCHEDULING_BACKEND=practice needs ENVIRONMENT=development: its businesses are "
-                "fictitious"
-            )
-        if (
-            self.conversation_transcripts_dir is not None
-            and self.environment is DeploymentEnvironment.PRODUCTION
-        ):
-            raise UnsafeSettingsError(
-                "CONVERSATION_TRANSCRIPTS_DIR needs ENVIRONMENT=development: transcripts keep "
-                "what callers say"
-            )
-        if self.log_file_path is not None and self.environment is DeploymentEnvironment.PRODUCTION:
-            raise UnsafeSettingsError(
-                "LOG_FILE_PATH needs ENVIRONMENT=development: Pipecat logs conversation content "
-                "at DEBUG"
+        if self.environment is DeploymentEnvironment.PRODUCTION:
+            refuse_development_only(
+                {
+                    "BROWSER_PRACTICE_ENABLED": self.browser_practice_enabled,
+                    "SCHEDULING_BACKEND=practice": (
+                        self.scheduling_backend is SchedulingBackendKind.PRACTICE
+                    ),
+                    "CONVERSATION_TRANSCRIPTS_DIR": self.conversation_transcripts_dir is not None,
+                    "LOG_FILE_PATH": self.log_file_path is not None,
+                }
             )
         if "*" in comma_separated(self.cors_allowed_origins):
             raise UnsafeSettingsError("CORS_ALLOWED_ORIGINS must list explicit origins, never '*'")
@@ -175,6 +170,7 @@ class ServiceSettings(BaseSettings):
             stt_model=self.stt_model,
             eot_threshold=self.stt_eot_threshold,
             eot_timeout_ms=self.stt_eot_timeout_ms,
+            eager_eot_threshold=self.stt_eager_eot_threshold,
             tts_voice=self.tts_voice,
         )
 
