@@ -391,6 +391,13 @@ limit (manifest §10).
 - A break in a business's hours (closed at midday): not in Cronix today. Adding it is a Cronix
   change in the shared resolver (B4); not part of this connection unless decided.
 
+- A start interval per business (every 15 or 45 minutes, say): Cronix offers starts every 30
+  minutes for every business and service (`SLOT_INTERVAL` in `_shared/availability.ts`); only
+  the hours and the service's duration vary. Making it configurable, like the hours, is a Cronix
+  change in the shared resolver (B4) that its three agents would follow. The agent needs no
+  change: it works out the interval from the starts it is offered (`start_interval` in
+  `free_ranges.py`) and never assumes 30 minutes.
+
 ## Decisions
 
 - 2026-10-28 · Prices are said in the currency each business gives through the contract, never in
