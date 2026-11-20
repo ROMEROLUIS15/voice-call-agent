@@ -103,3 +103,8 @@ day_parts = [
     [0, "de la madrugada"], [6, "de la mañana"], [12, "del mediodía"], [13, "de la tarde"],
     [20, "de la noche"],
 ]
+# A service's length, said aloud: "treinta minutos", "una hora y media", "dos horas".
+one_hour = "una hora"
+some_hours = "{hours} horas"
+some_minutes = "{minutes} minutos"
+hours_and_minutes = "{hours} y {minutes}"

@@ -25,7 +25,9 @@ class Unavailable(StrEnum):
     """Why a requested start is not offered."""
 
     OUTSIDE_HOURS = "outside_hours"
-    """The service would start before opening or end after closing."""
+    """The service would start before opening or at or after closing."""
+    ENDS_AFTER_CLOSING = "ends_after_closing"
+    """The business is open at that time, but the service would end after closing."""
     OFF_INTERVAL = "off_interval"
     """Between two offered starts: appointments start only on the interval."""
     DOES_NOT_FIT = "does_not_fit"
@@ -69,8 +71,10 @@ def why_unavailable(
 ) -> Unavailable:
     """Why `requested`, not among `starts`, cannot be booked for a service of `duration_min`."""
     start = _minutes(requested)
-    if start < _minutes(hours.opens) or start + duration_min > _minutes(hours.closes):
+    if start < _minutes(hours.opens) or start >= _minutes(hours.closes):
         return Unavailable.OUTSIDE_HOURS
+    if start + duration_min > _minutes(hours.closes):
+        return Unavailable.ENDS_AFTER_CLOSING
     interval = start_interval(starts)
     if interval is not None and (start - _minutes(hours.opens)) % interval:
         return Unavailable.OFF_INTERVAL
@@ -78,6 +82,25 @@ def why_unavailable(
     if any(_minutes(r.last) < start < _minutes(r.last) + duration_min for r in free_ranges(starts)):
         return Unavailable.DOES_NOT_FIT
     return Unavailable.TAKEN
+
+
+def latest_start(duration_min: int, hours: OpeningHours, interval: int | None) -> time | None:
+    """The latest start, on the offered interval from opening, that ends by closing; `None` when
+    the service is longer than the day. Bookings aside: what the hours allow."""
+    opens, closes = _minutes(hours.opens), _minutes(hours.closes)
+    last = closes - duration_min
+    if last < opens:
+        return None
+    if interval:
+        last -= (last - opens) % interval
+    return time(last // 60, last % 60)
+
+
+def nearest_starts(requested: time, starts: Sequence[time]) -> list[time]:
+    """The offered starts just before and just after `requested`, those that exist."""
+    before = [start for start in starts if start < requested]
+    after = [start for start in starts if start > requested]
+    return ([max(before)] if before else []) + ([min(after)] if after else [])
 
 
 def _minutes(moment: time) -> int:

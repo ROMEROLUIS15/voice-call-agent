@@ -31,6 +31,23 @@ def spoken_time(content: ConversationContent, moment: time) -> str:
     return words.past_the_hour.format(hour=hour, minutes=minutes, day_part=day_part)
 
 
+def spoken_duration(content: ConversationContent, minutes: int) -> str:
+    """'treinta minutos', 'una hora y media', 'dos horas': a service's length in words."""
+    words = content.spoken_moments
+    hours, rest = divmod(minutes, 60)
+    if not hours:
+        return words.some_minutes.format(minutes=words.numbers[rest])
+    said_hours = (
+        words.one_hour if hours == 1 else words.some_hours.format(hours=words.numbers[hours])
+    )
+    if not rest:
+        return said_hours
+    said_rest = words.minute_names.get(rest) or words.some_minutes.format(
+        minutes=words.numbers[rest]
+    )
+    return words.hours_and_minutes.format(hours=said_hours, minutes=said_rest)
+
+
 def which_day_question(content: ConversationContent, said_date: date, weekday_date: date) -> str:
     """'El cuatro de noviembre es miércoles. ¿La cita es para el miércoles cuatro de noviembre o
     para el jueves cinco de noviembre?': the weekdays are the calendar's, never the model's."""

@@ -29,8 +29,9 @@ interval = ", con inicio cada {minutes} minutos"
 
 # Why the time the caller asked for is not offered.
 [choices.requested]
-outside_hours = "La hora que pidió, {time}, queda fuera del horario: ese día se atiende de {opens} a {closes} y el servicio dura {duration} minutos. "
-off_interval = "La hora que pidió, {time}, no es una hora de inicio: las citas empiezan cada {interval} minutos. "
+outside_hours = "La hora que pidió, {time}, queda fuera del horario: ese día se atiende de {opens} a {closes}. "
+ends_after_closing = "La hora que pidió, {time}, está dentro del horario, pero el servicio dura {duration} minutos y terminaría después del cierre, a {closes}: lo más tarde que puede empezar es {latest}. "
+off_interval = "La hora que pidió, {time}, no es una de las horas de inicio que quedan. "
 does_not_fit = "La hora que pidió, {time}, está libre, pero el servicio dura {duration} minutos y no termina antes de la siguiente cita. "
 taken = "La hora que pidió, {time}, ya está ocupada. "
 
@@ -38,14 +39,15 @@ taken = "La hora que pidió, {time}, ya está ocupada. "
 # not offered, then the free times, at most four, the closest to the time asked for.
 # Neither "tú" nor "usted": the register is the business's greeting.
 [choices.said]
-offer = "{reason}El {day} hay horas libres {times}. ¿A qué hora sería la cita?"
+offer = "{reason}El {day} la cita puede empezar {times}. ¿A qué hora sería?"
 free_time = "a {time}"
-free_range = "de {first} a {last}"
+free_range = "entre {first} y {last}"
 last_joiner = " y "
 more = ", entre otras"
 
 [choices.said.reasons]
-outside_hours = "A {time} queda fuera del horario de ese día, de {opens} a {closes}. "
-off_interval = "A {time} no empieza ninguna cita. "
-does_not_fit = "A {time} no alcanza el tiempo antes de la siguiente cita. "
+outside_hours = "A {time} no se atiende: ese día el horario es de {opens} a {closes}. "
+ends_after_closing = "A {time} no alcanza el tiempo: el servicio dura {duration} y se atiende hasta {closes}, así que lo más tarde que puede empezar es a {latest}. "
+off_interval = "A {time} no puedo agendarla; las horas más cercanas son {nearest}. "
+does_not_fit = "A {time} no alcanza el tiempo: el servicio dura {duration} y hay otra cita después. "
 taken = "A {time} ya está ocupado. "

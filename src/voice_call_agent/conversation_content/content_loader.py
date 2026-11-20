@@ -56,6 +56,13 @@ class SpokenMoments(BaseModel):
     """Minutes said by name instead of by number (a quarter, a half)."""
     day_parts: tuple[tuple[int, str], ...] = Field(min_length=1)
     """The part of the day from each hour on, in order; the first starts at hour 0."""
+    one_hour: str
+    some_hours: str
+    """Two hours or more: `{hours}` in words."""
+    some_minutes: str
+    """`{minutes}` in words."""
+    hours_and_minutes: str
+    """A duration of hours and minutes: `{hours}` and `{minutes}` already said."""
 
     @model_validator(mode="after")
     def _every_hour_has_a_day_part(self) -> Self:
@@ -87,12 +94,13 @@ class BookingTasks(BaseModel):
 class RequestedTimeTexts(BaseModel):
     """Why the time the caller asked for is not offered, one text per `Unavailable` reason.
 
-    Each takes `{time}`, `{duration}`, `{opens}`, `{closes}` and `{interval}`.
+    Each takes `{time}`, `{duration}` (minutes), `{opens}`, `{closes}` and `{latest}`.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     outside_hours: str
+    ends_after_closing: str
     off_interval: str
     does_not_fit: str
     taken: str
@@ -101,12 +109,14 @@ class RequestedTimeTexts(BaseModel):
 class SaidReasons(BaseModel):
     """Why the time the caller asked for is not offered, as the code says it to the caller.
 
-    Each takes `{time}`, `{opens}` and `{closes}`.
+    Each takes `{time}`, `{duration}` (in words), `{opens}`, `{closes}`, `{latest}` (the latest
+    start the hours allow) and `{nearest}` (the offered starts around the time asked for).
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     outside_hours: str
+    ends_after_closing: str
     off_interval: str
     does_not_fit: str
     taken: str
