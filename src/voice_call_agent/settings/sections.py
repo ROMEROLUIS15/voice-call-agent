@@ -53,6 +53,8 @@ class LanguageModelSettings(_Section):
     model: str | None
     """`None` keeps Pipecat's default model for the provider."""
     request_timeout_seconds: float = Field(gt=0)
+    stall_timeout_seconds: float = Field(default=3.0, gt=0)
+    """Time the model has to show life before the request goes to the fallback provider."""
 
 
 class SchedulingBackendKind(StrEnum):
