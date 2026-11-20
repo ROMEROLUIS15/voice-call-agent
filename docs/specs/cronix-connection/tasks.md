@@ -350,7 +350,7 @@ What changes in Cronix is tracked here, not in Cronix's own specs, unless the ch
 ## Plan from here (2026-10-31)
 
 In this order. Each step is one pull request, measured before it is merged; a step that changes
-what the model reads or says needs model evals (`--write-baseline`, about 0.40 USD a run).
+what the model reads or says needs model evals (`--write-baseline`, about 0.85 USD a run with the judge, measured 2026-11-20).
 
 1. **Reasoning off for the language model** (done 2026-11-10: not adopted, see D4; reasoning
    stays low). `LOW_REASONING` in
