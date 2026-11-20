@@ -187,7 +187,7 @@ class BookingGraph:
             proposal.day,
             proposal.start,
             proposal.client_name,
-            [waiting.service.name for waiting in self._steps.pending],
+            [(waiting.service.name, waiting.day) for waiting in self._steps.pending],
         )
         node = _node(
             Step.CONFIRM,

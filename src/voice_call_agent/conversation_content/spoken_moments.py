@@ -66,10 +66,11 @@ def proposal_read_back(
     day: date,
     start: time,
     client_name: str,
-    waiting: Sequence[str] = (),
+    waiting: Sequence[tuple[str, date]] = (),
 ) -> str:
     """The proposal as the caller hears it before saying yes, built from what will be written,
-    and the services that wait for it ('Después seguimos con corte y barba')."""
+    and the services that wait for it, each with its day when it is another ('Después seguimos
+    con corte y barba, el jueves veintinueve de octubre')."""
     said = {
         "service": service,
         "day": spoken_day(content, day),
@@ -78,7 +79,7 @@ def proposal_read_back(
     }
     if not waiting:
         return content.read_back.format(**said)
-    names = [_in_a_sentence(name) for name in waiting]
+    names = [_waiting_said(content, name, its_day, day) for name, its_day in waiting]
     joiner = content.booking_flow.choices.said.last_joiner
     listed = joiner.join([", ".join(names[:-1]), names[-1]]) if len(names) > 1 else names[0]
     return content.read_back_then.format(**said, next=listed)
@@ -105,6 +106,14 @@ def booked_then(
         time=spoken_time(content, start),
         next=_in_a_sentence(following),
     )
+
+
+def _waiting_said(content: ConversationContent, name: str, its_day: date, day: date) -> str:
+    """A waiting service as the read-back names it: with its day when it is not the proposal's."""
+    if its_day == day:
+        return _in_a_sentence(name)
+    said = spoken_day(content, its_day)
+    return content.waiting_on_another_day.format(service=_in_a_sentence(name), day=said)
 
 
 def _in_a_sentence(name: str) -> str:

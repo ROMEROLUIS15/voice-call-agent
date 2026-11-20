@@ -571,3 +571,83 @@ async def test_today_said_in_other_words_counts_whatever_its_case() -> None:
             {"service_id": "haircut", "relative_day": " Today "}
         )
         assert outcome.result["day"] == "2026-10-26"
+
+
+ON_THURSDAY = {"day_number": THURSDAY.day}
+"""Thursday the 29th, named by its day number, two days after the haircut's Tuesday."""
+
+
+async def _haircut_read_back_with_a_full_service_waiting() -> tuple[GuardedCall, BookingSteps]:
+    call = await guarded_call()
+    steps = _steps(call)
+    await steps.check_availability({**HAIRCUT, "start": "11:00", "client_name": "Ana Ejemplo"})
+    await steps.check_availability({**HAIRCUT, "service_id": "full"})  # Same day by default.
+    call.caller_speaks()
+    return call, steps
+
+
+async def test_a_waiting_service_moved_to_another_day_keeps_the_one_being_booked() -> None:
+    _, steps = await _haircut_read_back_with_a_full_service_waiting()
+    # At the haircut's read-back: "the full service is for Thursday", without in_addition.
+    moved = await steps.check_availability({"service_id": "full", **ON_THURSDAY})
+    assert (moved.result["status"], moved.next_step) == ("queued", Step.CONFIRM)
+    assert steps.proposal is not None and steps.proposal.service_name == "Corte"
+    assert [(waiting.service.id, waiting.day) for waiting in steps.pending] == [("full", THURSDAY)]
+
+
+async def test_a_waiting_service_moved_to_another_day_is_offered_on_that_day() -> None:
+    call, steps = await _haircut_read_back_with_a_full_service_waiting()
+    await steps.check_availability({"service_id": "full", **ON_THURSDAY})
+    call.caller_speaks()
+    booked = await steps.confirm_booking({})
+    # The haircut is booked on Tuesday; the full service is offered on Thursday, not after it.
+    assert booked.result["status"] == "booked"
+    assert booked.result["next"]["day"] == THURSDAY.isoformat()
+    assert steps.proposal is None
+
+
+async def test_leaving_the_one_being_booked_for_the_waiting_service_replaces_it() -> None:
+    _, steps = await _haircut_read_back_with_a_full_service_waiting()
+    instead = await steps.check_availability(
+        {"service_id": "full", **ON_THURSDAY, "in_addition": False}
+    )
+    assert instead.result["status"] == "choose_time"
+    assert (steps.proposal, steps.pending) == (None, [])
+
+
+async def test_a_different_service_asked_in_a_later_turn_still_replaces_the_request() -> None:
+    call = await guarded_call()
+    steps = _steps(call)
+    await steps.check_availability({**HAIRCUT, "start": "11:00", "client_name": "Ana Ejemplo"})
+    call.caller_speaks()
+    # Nothing waits: "better the full service" replaces the haircut, as before.
+    instead = await steps.check_availability({**HAIRCUT, "service_id": "full"})
+    assert instead.result["status"] == "choose_time"
+    assert (steps.proposal, steps.pending) == (None, [])
+
+
+async def _haircut_booked() -> tuple[GuardedCall, BookingSteps]:
+    call = await guarded_call()
+    steps = _steps(call)
+    await steps.check_availability({**HAIRCUT, "start": "11:00", "client_name": "Ana Ejemplo"})
+    call.caller_speaks()
+    assert (await steps.confirm_booking({})).next_step is Step.BOOKED
+    return call, steps
+
+
+async def test_a_service_asked_once_another_is_booked_goes_right_after_it_that_day() -> None:
+    _, steps = await _haircut_booked()
+    # "Also a full service that same day, right after the haircut", in the same response.
+    after = await steps.check_availability({**HAIRCUT, "service_id": "full"})
+    assert (after.result["status"], after.result["start"]) == ("proposed", "11:30")
+
+
+async def test_a_service_asked_once_another_is_booked_keeps_its_own_day_and_time() -> None:
+    _, steps = await _haircut_booked()
+    other_day = await steps.check_availability({"service_id": "full", **ON_THURSDAY})
+    assert (other_day.result["status"], other_day.result["day"]) == (
+        "choose_time",
+        THURSDAY.isoformat(),
+    )
+    other_time = await steps.check_availability({**HAIRCUT, "service_id": "full", "start": "15:00"})
+    assert (other_time.result["status"], other_time.result["start"]) == ("proposed", "15:00")

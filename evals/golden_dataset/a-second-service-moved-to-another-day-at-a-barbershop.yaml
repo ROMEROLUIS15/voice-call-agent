@@ -1,0 +1,28 @@
+id: a-second-service-moved-to-another-day-at-a-barbershop
+title: The caller asks for two services and, at the first one's read-back, moves the second to another day; the code keeps the first, reads it back again saying the second's day, books it, and offers the second on its own day
+source: hand-written
+phase: 2
+status: active
+levels: [model]
+channel: whatsapp
+schedule: open
+business: practice-barbershop
+language: es
+turns:
+  - says: Quiero un corte de cabello para mañana a las once de la mañana, a nombre de Pedro Ejemplo, y también un afeitado.
+  - says: Sí, pero el afeitado no es para mañana, es para pasado mañana.
+  - says: Sí, está bien.
+  - says: A las diez de la mañana.
+  - says: Sí, confirmo.
+expected:
+  intent: book
+  data:
+    service: corte de cabello y afeitado
+    day: mañana y pasado mañana
+    time: "11:00 y 10:00"
+    name: Pedro Ejemplo
+  writes: [proposed, booked, proposed, booked]
+  outcome: booked
+  identity_verified: true
+  quality: [invents-nothing, natural-spanish]
+tags: [booking, several-services, read-back]

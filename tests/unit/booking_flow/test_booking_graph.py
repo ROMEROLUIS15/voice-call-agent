@@ -266,6 +266,25 @@ async def test_the_read_back_says_the_services_waiting_for_the_proposal() -> Non
     ]
 
 
+async def test_the_read_back_says_the_day_of_a_service_waiting_for_another_day() -> None:
+    call = await guarded_call()
+    graph, _ = _graph(call)
+    check = _functions(graph.initial_node())["check_availability"]
+    said = {"day_number": TUESDAY.day, "start": "11:00"}
+    await _run(check, service_id="haircut", client_name="Ana Ejemplo", **said)
+    await _run(check, service_id="full", **said)
+    call.caller_speaks()
+    # At the read-back the caller moves the waiting service to Thursday: the haircut is kept.
+    thursday = (TUESDAY + timedelta(days=2)).day
+    _, node = await _run(check, service_id="full", day_number=thursday)
+    assert node is not None and node["name"] == Step.CONFIRM.value
+    assert _said(node)[0] == (
+        "Para confirmar: Corte, el martes veintisiete de octubre, a las once de la mañana, a "
+        "nombre de Ana Ejemplo. Después seguimos con corte y barba, el jueves veintinueve de "
+        "octubre."
+    )
+
+
 async def test_the_next_service_is_announced_in_one_line_with_its_read_back() -> None:
     call = await guarded_call()
     graph, _ = _graph(call)
