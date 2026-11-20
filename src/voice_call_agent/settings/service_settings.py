@@ -26,6 +26,7 @@ from voice_call_agent.settings.sections import (
     LogFormat,
     LogSettings,
     PracticeLinesSpec,
+    ReasoningEffort,
     SchedulingApiSettings,
     SchedulingBackendKind,
     ServerSettings,
@@ -34,6 +35,7 @@ from voice_call_agent.settings.sections import (
     WebhookProtectionSettings,
     WhatsAppCallingSettings,
     comma_separated,
+    language_model_key,
     require_complete_group,
 )
 from voice_call_agent.settings.settings_errors import IncompleteSettingsError, UnsafeSettingsError
@@ -69,6 +71,7 @@ class ServiceSettings(BaseSettings):
     llm_model: str | None = None
     llm_request_timeout_seconds: float = 10.0
     llm_stall_timeout_seconds: float = Field(default=3.0, gt=0, le=10.0)
+    llm_reasoning_effort: ReasoningEffort = ReasoningEffort.LOW
     groq_api_key: SecretStr | None = None
     google_api_key: SecretStr | None = None
     openai_api_key: SecretStr | None = None
@@ -121,7 +124,7 @@ class ServiceSettings(BaseSettings):
 
     @model_validator(mode="after")
     def _check_groups(self) -> Self:
-        if self._llm_api_key() is None:
+        if language_model_key(self) is None:
             raise IncompleteSettingsError(f"Missing API key for LLM provider '{self.llm_provider}'")
         require_complete_group(
             "Twilio Media Streams",
@@ -176,7 +179,7 @@ class ServiceSettings(BaseSettings):
         )
 
     def language_model(self) -> LanguageModelSettings:
-        api_key = self._llm_api_key()
+        api_key = language_model_key(self)
         if api_key is None:  # Already rejected by the validator; repeated for the type checker.
             raise IncompleteSettingsError(f"Missing API key for LLM provider '{self.llm_provider}'")
         return LanguageModelSettings(
@@ -185,6 +188,7 @@ class ServiceSettings(BaseSettings):
             model=self.llm_model,
             request_timeout_seconds=self.llm_request_timeout_seconds,
             stall_timeout_seconds=self.llm_stall_timeout_seconds,
+            reasoning_effort=self.llm_reasoning_effort,
         )
 
     def twilio_media_streams(self) -> TwilioMediaStreamsSettings | None:
@@ -287,12 +291,3 @@ class ServiceSettings(BaseSettings):
             file_path=self.log_file_path,
             file_level=self.log_file_level,
         )
-
-    def _llm_api_key(self) -> SecretStr | None:
-        keys = {
-            LanguageModelProvider.GROQ: self.groq_api_key,
-            LanguageModelProvider.GOOGLE: self.google_api_key,
-            LanguageModelProvider.OPENAI: self.openai_api_key,
-            LanguageModelProvider.OPENROUTER: self.openrouter_api_key,
-        }
-        return keys[self.llm_provider]

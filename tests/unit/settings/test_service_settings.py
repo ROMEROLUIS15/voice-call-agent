@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from tests.settings_factory import make_service_settings
-from voice_call_agent.settings.sections import LanguageModelProvider, LogFormat
+from voice_call_agent.settings.sections import LanguageModelProvider, LogFormat, ReasoningEffort
 
 
 def test_a_local_env_file_does_not_reach_the_tests(
@@ -99,6 +99,14 @@ def test_speech_ends_a_paused_turn_after_two_and_a_half_seconds_unless_configure
 def test_flux_eager_end_of_turn_is_off_unless_a_threshold_is_configured() -> None:
     assert make_service_settings().speech().eager_eot_threshold is None
     assert make_service_settings(stt_eager_eot_threshold=0.5).speech().eager_eot_threshold == 0.5
+
+
+def test_the_model_reasons_with_low_effort_unless_configured() -> None:
+    assert make_service_settings().language_model().reasoning_effort is ReasoningEffort.LOW
+    configured = make_service_settings(llm_reasoning_effort="none")
+    assert configured.language_model().reasoning_effort is ReasoningEffort.NONE
+    with pytest.raises(ValidationError):
+        make_service_settings(llm_reasoning_effort="extreme")
 
 
 def test_the_model_has_three_seconds_to_show_life_unless_configured() -> None:

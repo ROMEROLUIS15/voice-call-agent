@@ -12,7 +12,11 @@ from voice_call_agent.adapters.language_model_providers.provider_selection impor
     language_model_factory,
     select_language_model,
 )
-from voice_call_agent.settings.sections import LanguageModelProvider, LanguageModelSettings
+from voice_call_agent.settings.sections import (
+    LanguageModelProvider,
+    LanguageModelSettings,
+    ReasoningEffort,
+)
 
 
 def _settings(provider: LanguageModelProvider, model: str | None = None) -> LanguageModelSettings:
@@ -96,11 +100,20 @@ def test_openrouter_sends_the_model_to_together_then_venice_with_low_effort() ->
     assert settings.extra == {"extra_body": {"reasoning": {"effort": "low"}}}
 
 
-def test_another_openrouter_model_goes_to_any_provider_that_collects_no_data() -> None:
+def test_another_openrouter_model_goes_to_the_fastest_provider_that_collects_no_data() -> None:
     service = language_model_factory(_settings(LanguageModelProvider.OPENROUTER, "other"))("p")
     settings = cast(OpenRouterLLMSettings, service._settings)
     assert settings.model == "other"
     assert settings.provider == OpenRouterLLMService.ProviderPreferences(
-        require_parameters=True, data_collection="deny"
+        require_parameters=True, data_collection="deny", sort="latency"
     )
     assert settings.extra == {"extra_body": {"reasoning": {"effort": "low"}}}
+
+
+@pytest.mark.parametrize("effort", list(ReasoningEffort))
+def test_the_reasoning_effort_is_the_configured_one(effort: ReasoningEffort) -> None:
+    configured = _settings(LanguageModelProvider.OPENROUTER, "candidate").model_copy(
+        update={"reasoning_effort": effort}
+    )
+    settings = cast(OpenRouterLLMSettings, language_model_factory(configured)("p")._settings)
+    assert settings.extra == {"extra_body": {"reasoning": {"effort": effort.value}}}

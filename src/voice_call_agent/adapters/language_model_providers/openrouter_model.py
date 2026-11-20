@@ -54,11 +54,10 @@ VENICE_ONLY = OpenRouterProviderPreferences(
 )
 """Where a request Together left without a sign of life goes."""
 ANY_PROVIDER_WITHOUT_DATA_COLLECTION = OpenRouterProviderPreferences(
-    require_parameters=True, data_collection="deny"
+    require_parameters=True, data_collection="deny", sort="latency"
 )
-LOW_REASONING = {"extra_body": {"reasoning": {"effort": "low"}}}
-"""The same low reasoning effort as on Groq directly (manifest §7), in OpenRouter's own request
-field: the model answers quickly enough for a call."""
+"""A candidate model (`LLM_MODEL`) goes to its lowest-latency provider: candidates are measured
+for a call, where the first token decides."""
 
 
 class TimeBoundOpenRouterLLMService(OpenRouterLLMService):
@@ -173,7 +172,9 @@ def openrouter_model_factory(settings: LanguageModelSettings) -> Callable[[str],
         model_settings = OpenRouterLLMSettings(
             system_instruction=system_prompt, model=model, provider=routing
         )
-        model_settings.extra = LOW_REASONING
+        # The plain value: the behaviour fingerprint reads these settings as text.
+        effort = settings.reasoning_effort.value
+        model_settings.extra = {"extra_body": {"reasoning": {"effort": effort}}}
         return TimeBoundOpenRouterLLMService(
             api_key=api_key,
             settings=model_settings,
