@@ -339,6 +339,13 @@ What changes in Cronix is tracked here, not in Cronix's own specs, unless the ch
         interval. Golden case `a-time-between-two-starts-at-a-spa`, model evals.
   - [ ] A transfer to a person instead of "reach the business directly": needs the business's
         phone in `calls/start` (a contract change in Cronix) and a live phone line to try it.
+  - [ ] The model's own goodbye drifts from tú to usted (model evals, 2026-11-20: one of 99
+        conversations, the spa case with a caller who agrees before the proposal): the business
+        greets with tú and, after the booking is done, the model's farewell addresses the
+        caller with usted ("que disfrute su …"); the judge scored `natural-spanish` 0.70 for
+        that run (0.996 overall). The code's phrases name neither tú nor usted; the model's free
+        lines, the goodbye among them, must keep the greeting's register. Measure it in the
+        model evals before and after the change.
 
 ## Plan from here (2026-10-31)
 
