@@ -5,6 +5,7 @@
 
 ## Changes
 
+*   2026-11-20: revisited with four candidates the voice benchmarks rank well, each through its lowest-latency provider without data collection, on a real call's prompt and one function (4 requests per case; `LLM_REASONING_EFFORT` selects the effort). Median first answer token, plain question / turn that must call a function, and how many of those turns called it: this model at low effort on Together 0.72 / 0.73 s, 4 of 4; `qwen/qwen3.8-27b` without reasoning 0.76 / 0.56 s but 0 of 4 (it asked again for what the caller had said, as this model did without reasoning on 2026-11-10); the same at low effort 1.04 / 1.66 s, 4 of 4; `google/gemini-3.6-flash` at minimal effort 1.32 / 1.72 s, 4 of 4; `anthropic/claude-haiku-4.5` without reasoning 0.84 / 1.02 s, 4 of 4, at three to four times the price. None starts earlier while calling its functions, so none earned a model evals run; the default stays.
 *   2026-11-19: a request that shows no sign of life (answer text, reasoning or a tool call) within `LLM_STALL_TIMEOUT_SECONDS` (3 s) is sent again to Venice alone, and after two such stalls the rest of the call goes to Venice. Four practice calls showed Together stalling before the first token on 3 of 37 requests (5.9 to 10.5 s); a direct measurement the same day kept Together first: median first answer 0.74 s (1.08 s with a function call) against Venice's 1.47 s (1.84 s), BaseTen's 1.24 s (1.84 s) and DeepInfra's 1.25 s (2.36 s).
 
 ## Context

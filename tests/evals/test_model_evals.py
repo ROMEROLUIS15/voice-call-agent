@@ -36,7 +36,7 @@ from tests.evals.eval_runs_factory import MEASURED_AT, FixedScoreJudge, case_run
 from voice_call_agent.conversation_content.content_loader import load_conversation_content
 from voice_call_agent.observability.call_trace import ServiceVersions, WriteAction, WriteDecision
 from voice_call_agent.scheduling_backend.scheduling_models import CallOutcome
-from voice_call_agent.settings.sections import LanguageModelProvider
+from voice_call_agent.settings.sections import LanguageModelProvider, ReasoningEffort
 
 UNMEASURED = EvalBaseline(fingerprint="f", inputs={})
 
@@ -223,6 +223,15 @@ def test_the_evals_run_with_every_provider_the_service_accepts(
     monkeypatch.setenv(f"{provider.value.upper()}_API_KEY", "test-key")
     model = ModelEvalSettings().language_model()
     assert model is not None and model.provider is provider
+
+
+def test_the_evals_measure_a_candidate_with_its_reasoning_effort(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_REASONING_EFFORT", "none")
+    model = ModelEvalSettings().language_model()
+    assert model is not None and model.reasoning_effort is ReasoningEffort.NONE
 
 
 ASKED = ("haircut", date(2026, 10, 27), time(15, 0), "Ana Ejemplo")

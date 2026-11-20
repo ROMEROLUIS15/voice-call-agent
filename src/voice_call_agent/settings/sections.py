@@ -3,7 +3,7 @@
 import re
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Protocol
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, HttpUrl, SecretStr
 
@@ -45,6 +45,16 @@ class LanguageModelProvider(StrEnum):
     """Groq's model through OpenRouter, for networks Groq refuses (manifest §10)."""
 
 
+class ReasoningEffort(StrEnum):
+    """How much the model reasons before it answers (OpenRouter's `reasoning.effort`)."""
+
+    NONE = "none"
+    MINIMAL = "minimal"
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
 class LanguageModelSettings(_Section):
     """Language model used for the conversation."""
 
@@ -55,6 +65,8 @@ class LanguageModelSettings(_Section):
     request_timeout_seconds: float = Field(gt=0)
     stall_timeout_seconds: float = Field(default=3.0, gt=0)
     """Time the model has to show life before the request goes to the fallback provider."""
+    reasoning_effort: ReasoningEffort = ReasoningEffort.LOW
+    """Sent to OpenRouter's models; low unless a candidate is measured otherwise."""
 
 
 class SchedulingBackendKind(StrEnum):
@@ -219,3 +231,23 @@ def require_complete_group(group: str, *values: object) -> None:
     present = [value is not None for value in values]
     if any(present) and not all(present):
         raise IncompleteSettingsError(f"Incomplete {group} settings: set all of them or none")
+
+
+class ProviderKeys(Protocol):
+    """Settings that name a language model provider and carry each provider's key."""
+
+    llm_provider: LanguageModelProvider
+    groq_api_key: SecretStr | None
+    google_api_key: SecretStr | None
+    openai_api_key: SecretStr | None
+    openrouter_api_key: SecretStr | None
+
+
+def language_model_key(settings: ProviderKeys) -> SecretStr | None:
+    """The selected provider's key: only that one is required."""
+    return {
+        LanguageModelProvider.GROQ: settings.groq_api_key,
+        LanguageModelProvider.GOOGLE: settings.google_api_key,
+        LanguageModelProvider.OPENAI: settings.openai_api_key,
+        LanguageModelProvider.OPENROUTER: settings.openrouter_api_key,
+    }[settings.llm_provider]

@@ -217,7 +217,9 @@ What changes in Cronix is tracked here, not in Cronix's own specs, unless the ch
         37 model requests: 30 started in under 1.4 s; four reasoned 142 to 214 tokens (2.0 to
         3.2 s to start); three stalled at Together (5.9, 6.4, 10.5 s, the last until the 10 s
         timeout). A request without a sign of life in 3 s now goes to Venice
-        (`LLM_STALL_TIMEOUT_SECONDS`); measured in practice calls next.
+        (`LLM_STALL_TIMEOUT_SECONDS`); measured in practice calls next. 2026-11-20: no other
+        model starts earlier while calling its functions (four candidates measured, ADR 0020
+        `Changes`); the default model stays.
   - [x] The time spent in the scheduling API is visible per request: each request of the
         conversation lands in the call's trace (`backend_requests`: operation, start, duration,
         outcome) and in Sentry (a `scheduling.request` span, the `voice.scheduling.request`
