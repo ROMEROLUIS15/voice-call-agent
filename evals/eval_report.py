@@ -17,8 +17,10 @@ def render_report(
     comparisons: list[MetricComparison],
     runs: list[CaseRun],
     accepted_drop: str | None = None,
+    selected: tuple[str, ...] = (),
 ) -> str:
-    """`accepted_drop`: why the quality drops below were accepted into the new baseline."""
+    """`accepted_drop`: why the quality drops below were accepted into the new baseline;
+    `selected`: the ids or tags a run of selected cases was limited to."""
     regressions = [c.metric_id for c in comparisons if c.verdict is Verdict.REGRESSION]
     verdict = f"REGRESSION: {', '.join(regressions)}" if regressions else "No regression."
     if regressions and accepted_drop is not None:
@@ -31,6 +33,7 @@ def render_report(
         _baseline_line(baseline),
         _upstreams_line(runs),
         _model_spend_line(runs),
+        *_selection_lines(selected, runs),
         "",
         f"**{verdict}**",
         "",
@@ -43,6 +46,17 @@ def render_report(
     for run in runs:
         lines.extend(_case_section(run))
     return "\n".join(lines) + "\n"
+
+
+def _selection_lines(selected: tuple[str, ...], runs: list[CaseRun]) -> list[str]:
+    if not selected:
+        return []
+    count = len({run.case.id for run in runs})
+    cases = "1 case" if count == 1 else f"{count} cases"
+    return [
+        f"Selected cases only (--only {', '.join(selected)}): {cases}; the measures compare this "
+        "subset with the baseline of every case, and the run stores no baseline."
+    ]
 
 
 def _baseline_line(baseline: EvalBaseline) -> str:

@@ -11,7 +11,10 @@ from pipecat.services.ai_service import AIService
 from evals import model_evals as model_evals_module
 from evals.behavior_fingerprint import behavior_fingerprint, behavior_inputs
 from evals.conversation_harness.call_transcript import SpokenTurn
-from evals.conversation_harness.conversation_driver import ConversationRecord
+from evals.conversation_harness.conversation_driver import (
+    ConversationRecord,
+    LanguageModelUnavailableError,
+)
 from evals.conversation_harness.scripted_language_model import SCRIPTED_REPLY, ScriptedLanguageModel
 from evals.conversation_harness.scripted_speech import RecordedToolCall
 from evals.eval_baseline import (
@@ -25,7 +28,13 @@ from evals.eval_baseline import (
 )
 from evals.eval_report import render_report
 from evals.eval_settings import ModelEvalSettings
-from evals.golden_cases import EvalLevel, load_golden_dataset, runnable_cases
+from evals.golden_cases import (
+    EvalLevel,
+    GoldenCase,
+    load_golden_dataset,
+    runnable_cases,
+    selected_cases,
+)
 from evals.model_eval_runs import CaseRun, ModelUnderTest, aggregate_scores, run_cases
 from evals.model_evals import EXIT_CANNOT_RUN, EXIT_OK, EXIT_REGRESSION, conclude, main
 from evals.outcome_metrics import outcome_scores
@@ -526,3 +535,49 @@ def test_a_run_where_the_code_said_every_line_does_not_count_against_reply_measu
     scores = aggregate_scores(runs)
     assert scores["brief-replies"].score == 1.0
     assert scores["speakable-replies"].score == 1.0
+
+
+def test_selected_cases_are_picked_by_id_or_by_tag() -> None:
+    cases = runnable_cases(load_golden_dataset(), EvalLevel.MODEL)
+    by_tag = selected_cases(cases, ["several-services"])
+    assert len(by_tag) >= 2 and all("several-services" in case.tags for case in by_tag)
+    by_id = selected_cases(cases, ["a-time-between-two-starts-at-a-spa"])
+    assert [case.id for case in by_id] == ["a-time-between-two-starts-at-a-spa"]
+    assert selected_cases(cases, ["no-such-case"]) == []
+
+
+def test_a_run_of_selected_cases_never_writes_the_baseline() -> None:
+    assert main(["--only", "several-services", "--write-baseline"]) == EXIT_CANNOT_RUN
+
+
+def test_a_selection_that_names_no_case_runs_nothing() -> None:
+    assert main(["--only", "no-such-case"]) == EXIT_CANNOT_RUN
+
+
+def test_only_the_selected_cases_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    ran: list[str] = []
+
+    async def record(cases: list[GoldenCase], *_: object) -> list[CaseRun]:
+        ran.extend(case.id for case in cases)
+        raise LanguageModelUnavailableError("stop before any provider is called")
+
+    monkeypatch.setattr(model_evals_module, "run_cases", record)
+    monkeypatch.setattr(model_evals_module, "ConversationJudge", lambda _key: object())
+    picked = ["several-services", "a-time-between-two-starts-at-a-spa"]
+    assert main([arg for name in picked for arg in ("--only", name)]) == EXIT_CANNOT_RUN
+    cases = runnable_cases(load_golden_dataset(), EvalLevel.MODEL)
+    assert ran == [case.id for case in selected_cases(cases, picked)]
+
+
+def test_the_report_of_selected_cases_says_it_is_partial() -> None:
+    runs = [case_run("a-time-between-two-starts-at-a-spa", {"invents-nothing": 1.0})]
+    report = render_report(
+        model_label="m",
+        judge_model="j",
+        baseline=EvalBaseline(fingerprint="f", inputs={}),
+        comparisons=[],
+        runs=runs,
+        selected=("several-services",),
+    )
+    assert "Selected cases only (--only several-services): 1 case" in report
