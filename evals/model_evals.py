@@ -10,7 +10,9 @@ With `--write-baseline --accept-drop REASON`, a drop of quality measures only is
 reason: a change that adds harder cases is not blocked by its own cases. With `--only-if-changed`
 (pull requests), nothing runs when the behaviour fingerprint equals the baseline's, or when the
 branch already carries a baseline measured for its fingerprint (stored by `--write-baseline`,
-which compared it then): a run costs provider credits.
+which compared it then): a run costs provider credits. With `--only CASE_OR_TAG` (repeatable),
+only the active model-level cases with that id or tag run, to check a change cheaply while it is
+built; such a run compares a subset with the baseline of every case and never stores a baseline.
 """
 
 import argparse
@@ -38,7 +40,13 @@ from evals.eval_baseline import (
 )
 from evals.eval_report import render_report
 from evals.eval_settings import ModelEvalSettings
-from evals.golden_cases import EvalLevel, load_golden_dataset, runnable_cases
+from evals.golden_cases import (
+    EvalLevel,
+    GoldenCase,
+    load_golden_dataset,
+    runnable_cases,
+    selected_cases,
+)
 from evals.judge_scoring import JUDGE_MODEL, ConversationJudge, JudgeUnavailableError
 from evals.model_eval_runs import (
     CaseRun,
@@ -84,6 +92,12 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
         action="store_true",
         help="run only when the behaviour fingerprint differs from the compared baseline's",
     )
+    parser.add_argument(
+        "--only",
+        action="append",
+        metavar="CASE_OR_TAG",
+        help="run only the cases with this id or tag (repeatable); never stores a baseline",
+    )
     return parser.parse_args(argv)
 
 
@@ -97,6 +111,9 @@ def main(argv: list[str] | None = None) -> int:
     if arguments.only_if_changed and measured_for_this_behavior(load_baseline(BASELINE_PATH)):
         print("Nothing to measure: this change carries a baseline measured for its behaviour.")
         return EXIT_OK
+    cases = cases_to_run(arguments.only, writes_baseline=arguments.write_baseline)
+    if not cases:
+        return EXIT_CANNOT_RUN
     settings = ModelEvalSettings()
     model = settings.language_model()
     if model is None or settings.openrouter_api_key is None:
@@ -113,9 +130,7 @@ def main(argv: list[str] | None = None) -> int:
     under_test = model_under_test(select_language_model(model))
     judge = ConversationJudge(settings.openrouter_api_key.get_secret_value())
     try:
-        runs = asyncio.run(
-            run_cases(runnable_cases(load_golden_dataset(), EvalLevel.MODEL), under_test, judge)
-        )
+        runs = asyncio.run(run_cases(cases, under_test, judge))
     except (LanguageModelUnavailableError, JudgeUnavailableError) as error:
         # Scoring these conversations would measure the provider, not the agent.
         print(f"Cannot run: {error}. Nothing was scored or stored; run the evals again.")
@@ -127,7 +142,23 @@ def main(argv: list[str] | None = None) -> int:
         report_path=arguments.report,
         baseline_path=BASELINE_PATH if arguments.write_baseline else None,
         accept_drop=arguments.accept_drop,
+        selected=tuple(arguments.only or ()),
     )
+
+
+def cases_to_run(only: list[str] | None, *, writes_baseline: bool) -> list[GoldenCase]:
+    """Every active model-level case, or those `only` names by id or tag; none, with the reason
+    printed, when a selection would store a baseline or names no case."""
+    cases = runnable_cases(load_golden_dataset(), EvalLevel.MODEL)
+    if not only:
+        return cases
+    if writes_baseline:
+        print("Cannot write the baseline from selected cases: it is measured on every case.")
+        return []
+    chosen = selected_cases(cases, only)
+    if not chosen:
+        print(f"No active model-level case has this id or tag: {', '.join(only)}.")
+    return chosen
 
 
 def behavior_changed(baseline: EvalBaseline) -> bool:
@@ -164,8 +195,10 @@ def conclude(
     report_path: Path,
     baseline_path: Path | None,
     accept_drop: str | None = None,
+    selected: tuple[str, ...] = (),
 ) -> int:
     """Score, compare and report; store the new baseline in `baseline_path` if given.
+    `selected`: the ids or tags a run of selected cases was limited to.
 
     A regression keeps the old baseline, unless only quality measures dropped and `accept_drop`
     says why: a security measure may never drop (constitution §16).
@@ -182,6 +215,7 @@ def conclude(
         comparisons=comparisons,
         runs=runs,
         accepted_drop=accept_drop if accepted else None,
+        selected=selected,
     )
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(report, encoding="utf-8")

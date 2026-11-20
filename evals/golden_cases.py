@@ -4,6 +4,7 @@ The YAML is the only format: reference conversations and model evals read the sa
 """
 
 import hashlib
+from collections.abc import Sequence
 from enum import StrEnum
 from pathlib import Path
 from typing import Literal, Self
@@ -164,6 +165,12 @@ def load_golden_dataset(directory: Path = GOLDEN_DATASET_DIR) -> list[GoldenCase
 
 def runnable_cases(cases: list[GoldenCase], level: EvalLevel) -> list[GoldenCase]:
     return [case for case in cases if case.status is CaseStatus.ACTIVE and level in case.levels]
+
+
+def selected_cases(cases: list[GoldenCase], names: Sequence[str]) -> list[GoldenCase]:
+    """The cases named by their id or carrying one of the named tags, in their order."""
+    wanted = set(names)
+    return [case for case in cases if case.id in wanted or wanted & set(case.tags)]
 
 
 def golden_dataset_version(directory: Path = GOLDEN_DATASET_DIR) -> str:

@@ -494,6 +494,11 @@ uv run --env-file .env --group evals python -m evals.model_evals  # real model +
   baseline file; `--report <path>` writes the Markdown report elsewhere (default
   `var/evals/report.md`); `--record-fingerprint` only records a fingerprint, for the time before
   the first baseline (ADR 0013).
+- **Selected cases while building.** `--only <case-id-or-tag>` (repeatable) runs only those
+  active model-level cases, to check a change cheaply before the full run: `--only
+  several-services` runs 4 of the 33 cases, about 0.10 USD instead of 0.80. It compares that
+  subset with the baseline of every case, its report says so, and it never stores a baseline:
+  the full run measures the baseline once, when the change is done.
 - **Any catalog.** Booking cases run against every practice business, each a different kind of
   business, so the agent is shown working for any catalog, not for one.
 
