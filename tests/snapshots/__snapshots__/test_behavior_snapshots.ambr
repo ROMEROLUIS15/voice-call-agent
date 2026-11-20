@@ -196,20 +196,22 @@
       'interval': ', con inicio cada {minutes} minutos',
       'requested': dict({
         'does_not_fit': 'La hora que pidió, {time}, está libre, pero el servicio dura {duration} minutos y no termina antes de la siguiente cita. ',
-        'off_interval': 'La hora que pidió, {time}, no es una hora de inicio: las citas empiezan cada {interval} minutos. ',
-        'outside_hours': 'La hora que pidió, {time}, queda fuera del horario: ese día se atiende de {opens} a {closes} y el servicio dura {duration} minutos. ',
+        'ends_after_closing': 'La hora que pidió, {time}, está dentro del horario, pero el servicio dura {duration} minutos y terminaría después del cierre, a {closes}: lo más tarde que puede empezar es {latest}. ',
+        'off_interval': 'La hora que pidió, {time}, no es una de las horas de inicio que quedan. ',
+        'outside_hours': 'La hora que pidió, {time}, queda fuera del horario: ese día se atiende de {opens} a {closes}. ',
         'taken': 'La hora que pidió, {time}, ya está ocupada. ',
       }),
       'said': dict({
-        'free_range': 'de {first} a {last}',
+        'free_range': 'entre {first} y {last}',
         'free_time': 'a {time}',
         'last_joiner': ' y ',
         'more': ', entre otras',
-        'offer': '{reason}El {day} hay horas libres {times}. ¿A qué hora sería la cita?',
+        'offer': '{reason}El {day} la cita puede empezar {times}. ¿A qué hora sería?',
         'reasons': dict({
-          'does_not_fit': 'A {time} no alcanza el tiempo antes de la siguiente cita. ',
-          'off_interval': 'A {time} no empieza ninguna cita. ',
-          'outside_hours': 'A {time} queda fuera del horario de ese día, de {opens} a {closes}. ',
+          'does_not_fit': 'A {time} no alcanza el tiempo: el servicio dura {duration} y hay otra cita después. ',
+          'ends_after_closing': 'A {time} no alcanza el tiempo: el servicio dura {duration} y se atiende hasta {closes}, así que lo más tarde que puede empezar es a {latest}. ',
+          'off_interval': 'A {time} no puedo agendarla; las horas más cercanas son {nearest}. ',
+          'outside_hours': 'A {time} no se atiende: ese día el horario es de {opens} a {closes}. ',
           'taken': 'A {time} ya está ocupado. ',
         }),
       }),
@@ -372,6 +374,7 @@
         'las diez',
         'las once',
       ),
+      'hours_and_minutes': '{hours} y {minutes}',
       'minute_names': dict({
         15: 'cuarto',
         30: 'media',
@@ -439,7 +442,10 @@
         'cincuenta y nueve',
       ),
       'on_the_hour': '{hour} {day_part}',
+      'one_hour': 'una hora',
       'past_the_hour': '{hour} y {minutes} {day_part}',
+      'some_hours': '{hours} horas',
+      'some_minutes': '{minutes} minutos',
     }),
   })
 # ---

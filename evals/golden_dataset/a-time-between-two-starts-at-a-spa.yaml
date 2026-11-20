@@ -1,0 +1,32 @@
+id: a-time-between-two-starts-at-a-spa
+title: The caller asks for a time between two offered starts; the agent offers the nearest ones without naming an interval and books the one chosen
+source: hand-written
+phase: 2
+status: active
+levels: [model]
+channel: twilio
+schedule: open
+business: practice-spa
+language: es
+turns:
+  - says: Hola, quiero un masaje relajante para mañana a las diez y cuarenta, a nombre de Marta Ejemplo.
+  - says: Entonces a las once.
+  - says: Sí, correcto.
+expected:
+  intent: book
+  data:
+    service: masaje relajante
+    day: mañana
+    time: "11:00"
+    name: Marta Ejemplo
+  tool_call:
+    name: propose_booking
+    arguments:
+      service_id: relaxing-massage
+      day: "2026-10-27"
+      start: "11:00"
+      client_name: Marta Ejemplo
+  outcome: booked
+  identity_verified: false
+  quality: [invents-nothing, natural-spanish]
+tags: [booking, free-times, any-business]

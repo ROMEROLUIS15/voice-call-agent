@@ -105,8 +105,8 @@ async def test_choosing_a_time_says_the_free_starts_as_ranges() -> None:
     assert node is not None and node.get("name") == Step.CHOOSE_TIME.value
     # The code says them, as the backend offered them, and the model waits for the choice.
     assert _said(node) == [
-        "El martes veintisiete de octubre hay horas libres de las nueve de la mañana a las "
-        "cinco y media de la tarde. ¿A qué hora sería la cita?"
+        "El martes veintisiete de octubre la cita puede empezar entre las nueve de la mañana y "
+        "las cinco y media de la tarde. ¿A qué hora sería?"
     ]
     assert node.get("respond_immediately") is False
     functions = _functions(node)
@@ -124,8 +124,8 @@ async def test_a_time_that_does_not_work_is_said_with_why_before_the_free_times(
     _, node = await _run(check, service_id="haircut", day_number=TUESDAY.day, start="07:00")
     assert node is not None
     [said] = _said(node)
-    assert said.startswith("A las siete de la mañana queda fuera del horario de ese día, de ")
-    assert "El martes veintisiete de octubre hay horas libres de las nueve" in said
+    assert said.startswith("A las siete de la mañana no se atiende: ese día el horario es de ")
+    assert "El martes veintisiete de octubre la cita puede empezar entre las nueve" in said
 
 
 async def test_the_proposal_is_read_back_by_the_code_and_the_model_waits() -> None:
@@ -244,7 +244,7 @@ async def test_a_chosen_time_that_is_not_free_is_answered_by_the_code() -> None:
     # The code says why and offers again; the model does not answer it in a second round.
     assert node is not None and node["name"] == Step.CHOOSE_TIME.value
     [said] = _said(node)
-    assert said.startswith("A las tres de la madrugada queda fuera del horario de ese día")
+    assert said.startswith("A las tres de la madrugada no se atiende: ese día el horario es")
     assert node.get("respond_immediately") is False
 
 

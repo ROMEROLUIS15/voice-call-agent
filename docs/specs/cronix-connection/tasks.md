@@ -320,6 +320,13 @@ What changes in Cronix is tracked here, not in Cronix's own specs, unless the ch
         it are cut before the voice, and each day field is looked up in what the caller said;
         when none was, the code asks for the day. Golden case
         `a-day-the-caller-never-said-at-a-barbershop`.
+  - [x] The free times sounded like the closing time and a refused time gave no reason (two
+        practice calls, 2026-11-16 and 2026-11-19): "free hours from nine to four" for a
+        two-hour service read as closing at four, and a time between two starts was refused
+        without why. The offer now says when the service can start, and each refusal says why
+        from the business's hours, the service's length and the starts offered: the latest start
+        when it would end after closing, the nearest starts when it falls between two, never an
+        interval. Golden case `a-time-between-two-starts-at-a-spa`, model evals.
   - [ ] A transfer to a person instead of "reach the business directly": needs the business's
         phone in `calls/start` (a contract change in Cronix) and a live phone line to try it.
 

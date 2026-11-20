@@ -10,12 +10,18 @@ from voice_call_agent.booking_flow.free_ranges import (
     FreeRange,
     Unavailable,
     free_ranges,
+    latest_start,
     nearest_ranges,
+    nearest_starts,
     start_interval,
     why_unavailable,
 )
 from voice_call_agent.conversation_content.content_loader import ConversationContent
-from voice_call_agent.conversation_content.spoken_moments import spoken_day, spoken_time
+from voice_call_agent.conversation_content.spoken_moments import (
+    spoken_day,
+    spoken_duration,
+    spoken_time,
+)
 from voice_call_agent.write_guards.booking_guard import clock_time
 
 MAX_SAID_RANGES = 4
@@ -49,6 +55,7 @@ def requested_for_model(content: ConversationContent, choice: TimeChoice) -> str
     texts, hours = content.booking_flow.choices.requested, choice.hours
     by_reason = {
         Unavailable.OUTSIDE_HOURS: texts.outside_hours,
+        Unavailable.ENDS_AFTER_CLOSING: texts.ends_after_closing,
         Unavailable.OFF_INTERVAL: texts.off_interval,
         Unavailable.DOES_NOT_FIT: texts.does_not_fit,
         Unavailable.TAKEN: texts.taken,
@@ -58,7 +65,7 @@ def requested_for_model(content: ConversationContent, choice: TimeChoice) -> str
         duration=choice.service.duration_min,
         opens=spoken_time(content, hours.opens) if hours else "",
         closes=spoken_time(content, hours.closes) if hours else "",
-        interval=start_interval(choice.starts) or "",
+        latest=_latest(content, choice),
     )
 
 
@@ -95,15 +102,28 @@ def _said_reason(content: ConversationContent, choice: TimeChoice) -> str:
     texts, hours = content.booking_flow.choices.said.reasons, choice.hours
     by_reason = {
         Unavailable.OUTSIDE_HOURS: texts.outside_hours,
+        Unavailable.ENDS_AFTER_CLOSING: texts.ends_after_closing,
         Unavailable.OFF_INTERVAL: texts.off_interval,
         Unavailable.DOES_NOT_FIT: texts.does_not_fit,
         Unavailable.TAKEN: texts.taken,
     }
+    nearest = [spoken_time(content, start) for start in nearest_starts(choice.taken, choice.starts)]
     return by_reason[reason].format(
         time=spoken_time(content, choice.taken),
+        duration=spoken_duration(content, choice.service.duration_min),
         opens=spoken_time(content, hours.opens) if hours else "",
         closes=spoken_time(content, hours.closes) if hours else "",
+        latest=_latest(content, choice),
+        nearest=content.booking_flow.choices.said.last_joiner.join(nearest),
     )
+
+
+def _latest(content: ConversationContent, choice: TimeChoice) -> str:
+    """The latest start the day's hours allow the service, in words."""
+    if choice.hours is None:
+        return ""
+    latest = latest_start(choice.service.duration_min, choice.hours, start_interval(choice.starts))
+    return "" if latest is None else spoken_time(content, latest)
 
 
 def _unavailable(choice: TimeChoice) -> Unavailable | None:
