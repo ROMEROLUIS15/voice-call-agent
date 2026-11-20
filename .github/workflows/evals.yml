@@ -15,6 +15,8 @@ on:
   pull_request:
     paths:
       - "src/voice_call_agent/conversation_content/**"
+      - "src/voice_call_agent/booking_flow/**"
+      - "src/voice_call_agent/practice_schedule/**"
       - "src/voice_call_agent/adapters/language_model_providers/**"
       - "src/voice_call_agent/speech_pipeline/**"
       - "src/voice_call_agent/settings/**"

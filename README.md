@@ -42,7 +42,7 @@ they just heard.
 | Phone line (Twilio) | Built and tested; waiting for a Venezuelan number to take real calls |
 | WhatsApp | Built and tested; **paused** until Meta enables *Calling* on the number (it requires a messaging limit of at least 2,000 daily recipients) |
 | Browser practice entry | Development only: talk to the agent from this machine's microphone |
-| Latency | Above the 1.0 s p50 target on practice calls (p50 1.71 s); being lowered step by step |
+| Latency | Above the 1.0 s p50 target on practice calls (turn p50 1.92 s, p90 5.84 s, four calls on 2026-11-19); being lowered step by step |
 
 The current phase, what works and the next step are kept in
 [manifest §12](docs/specs/call-module/manifest.md#12-status); the ordered plan is in
@@ -88,8 +88,9 @@ sequenceDiagram
 3. **Conversation.** A Pipecat Flows graph (ADR 0019): request → which day (when a weekday and a
    date disagree) → choose a time → name → confirm → booked or not booked. Each node gives the
    model one task and only its functions; the code moves on each function's result. The code
-   works the day out from the caller's words, and only from words the caller said: a day the
-   model passes that the caller never said is not checked, and the code asks for the day. A
+   works the day out from the caller's words, and only from words the caller said: a day field
+   the model passes that the caller never said is dropped, and when the caller said none of the
+   fields passed, the code asks for the day. A
    turn the model writes for the caller into its own reply ("userEl martes") is cut before it
    is spoken.
 4. **Write.** The write guard validates the proposal against the backend's catalog and the
@@ -98,6 +99,8 @@ sequenceDiagram
    again; an answer during the question that follows counts. Once per intent (ADR 0011).
    After three turns in a row that do not move the call forward, the code offers to try again or
    reach the business directly, and ends the call, with its goodbye, only if the caller chooses.
+   A model response that says nothing is answered by the code ("Perdón, no alcancé a responder.
+   ¿Lo repetimos?").
 
 ## Architecture
 
@@ -124,8 +127,10 @@ flowchart TB
     P -.-> DG["adapters/deepgram_speech/"]
     P -.-> LM["adapters/language_model_providers/"]
 
+    P -.-> CC["conversation_content/<br/>prompts and phrases per locale"]
     O["observability/<br/>error codes · call traces · Sentry"] -.- P
     C["call_supervision/<br/>call slots · graceful drain"] -.- Entries
+    H["http_hardening/<br/>headers · rate limits · error responses"] -.- Entries
 ```
 
 | Principle | What it means in the code |
@@ -153,7 +158,10 @@ The full architecture, invariants (INV-1 to INV-8) and latency budget are in the
 | **Sentry** | Error tracking, one transaction per call, metrics and alerts | `SENTRY_DSN` | Optional; recommended in production |
 
 An entry is mounted only when its whole group of variables is set; a partially filled group stops
-the service at startup. Every variable is documented in [`.env.example`](.env.example).
+the service at startup. `SCHEDULING_BACKEND` picks where appointments are read and written:
+`none` (the default; the agent converses and books nothing), `practice` (the in-memory practice
+schedule, development only) or `api` (Cronix). Every variable is documented in
+[`.env.example`](.env.example).
 
 ## Running it locally
 
@@ -253,50 +261,185 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 
 ```text
 .
-├── src/voice_call_agent/          # the service (the only shipped package)
-│   ├── __main__.py                # process entry: `uv run voice-call-agent`
-│   ├── service_composition.py     # composition root: wires every dependency from settings
-│   ├── asgi_app.py                # FastAPI app: mounts the enabled entries and health routes
-│   ├── graceful_http_server.py    # uvicorn with a graceful drain on shutdown
-│   ├── call_transports/           # the call entries; the only code that knows the channel
-│   │   ├── twilio_media_streams/  #   phone line: signed webhook, TwiML, Media Stream, hang-up
-│   │   ├── whatsapp_calling/      #   WhatsApp: signed webhook, accept/reject, WebRTC session
-│   │   ├── browser_webrtc/        #   development practice page and its WebRTC offer
-│   │   └── replay_guard.py        #   rejects repeated webhook events
-│   ├── call_session/              # CallSession: channel, business, caller phone, identity
-│   ├── call_supervision/          # call slots per instance, concurrency limit, drain
-│   ├── speech_pipeline/           # the Pipecat pipeline and what each call says and can do
-│   ├── booking_flow/              # the booking conversation as a Pipecat Flows graph
-│   ├── write_guards/              # validates every write proposal and its confirmation
-│   ├── scheduling_backend/        # the SchedulingBackend port, its models and errors
-│   ├── practice_schedule/         # in-memory backend with fictitious businesses (development)
-│   ├── adapters/                  # implementations of the ports and provider factories
-│   │   ├── cronix_scheduling_api/ #   the only code that knows Cronix: signed HTTP, idempotency
-│   │   ├── deepgram_speech/       #   Flux STT and Aura-2 TTS
-│   │   └── language_model_providers/  # OpenRouter (default), Groq, Google, OpenAI
-│   ├── conversation_content/es/   # Spanish prompts and phrases the caller hears (resource files)
-│   ├── observability/             # error taxonomy, call traces, latency, cost, Sentry, redaction
-│   ├── http_hardening/            # security headers, rate limits, error responses
-│   └── settings/                  # typed configuration from environment variables
-├── evals/                         # quality measurement (not shipped)
-│   ├── golden_dataset/            #   one YAML per golden case
-│   ├── conversation_harness/      #   scripted model and speech over a loopback transport
-│   ├── model_evals.py             #   real model plus a judge, against the baseline
-│   ├── baseline.json              #   the stored measurements and behaviour fingerprint
-│   └── text_to_speech_comparison/ #   voice comparison with phone-quality samples
+├── src/voice_call_agent/                  # the service (the only shipped package)
+│   ├── __main__.py                        # process entry: `uv run voice-call-agent`
+│   ├── service_composition.py             # composition root: the only place that picks providers and adapters
+│   ├── asgi_app.py                        # FastAPI app: mounts the enabled call entries and health routes
+│   ├── graceful_http_server.py            # uvicorn that drains calls before it shuts down
+│   ├── call_transports/                   # the call entries; the only code that knows the channel
+│   │   ├── pipecat_webrtc_transport.py    #   Pipecat transport over WebRTC (WhatsApp and browser calls)
+│   │   ├── replay_guard.py                #   rejects repeated webhook events and media streams
+│   │   ├── twilio_media_streams/          #   phone line (Twilio)
+│   │   │   ├── webhook_routes.py          #     incoming-call webhook and Media Stream WebSocket
+│   │   │   ├── request_signature.py       #     `X-Twilio-Signature` check
+│   │   │   ├── twiml_responses.py         #     TwiML answers to an incoming call
+│   │   │   ├── stream_admission_token.py  #     binds the WebSocket to an already validated webhook
+│   │   │   ├── stream_handshake.py        #     the Media Stream's opening messages
+│   │   │   ├── pipecat_websocket_transport.py  # Pipecat transport over the Media Stream
+│   │   │   └── call_termination.py        #     hang-up through Twilio's REST API
+│   │   ├── whatsapp_calling/              #   WhatsApp Cloud API Calling (paused, manifest §10)
+│   │   │   ├── webhook_routes.py          #     webhook subscription and `calls` events
+│   │   │   ├── webhook_signature.py       #     `X-Hub-Signature-256` check
+│   │   │   ├── calls_webhook_filter.py    #     handles only the `calls` field
+│   │   │   ├── call_event_freshness.py    #     replay protection for call events
+│   │   │   ├── call_admission.py          #     admits a call against this instance's call slots
+│   │   │   └── call_acceptance.py         #     accept or reject through the Graph API, WebRTC negotiation
+│   │   └── browser_webrtc/                #   development practice entry (ADR 0015)
+│   │       ├── practice_routes.py         #     the practice page, its script, the lines it dials, the offer
+│   │       ├── peer_connection.py         #     the browser's WebRTC peer
+│   │       └── practice_page/             #     the page and its script (static files)
+│   ├── call_session/                      # what the engine knows about a call, whatever the channel
+│   │   ├── session.py                     #   `CallSession`: channel, business, caller phone, identity
+│   │   ├── session_builders.py            #   builds a `CallSession` from what each channel delivers
+│   │   ├── business_resolution.py         #   `BusinessResolver` port: which business a call is for
+│   │   └── phone_numbers.py               #   phone number normalization
+│   ├── call_supervision/                  # call slots per instance, concurrency limit, drain
+│   │   └── call_supervisor.py             #   lifetime of the calls in progress
+│   ├── speech_pipeline/                   # the Pipecat pipeline, shared by every channel
+│   │   ├── pipeline_assembly.py           #   transport → STT → LLM → TTS → transport
+│   │   ├── conversation_runner.py         #   one call from greeting to hang-up, with its trace
+│   │   ├── call_plan.py                   #   what a call says and can do: prompt, greeting, booking flow
+│   │   ├── audio_format.py                #   the audio format each transport fixes
+│   │   ├── read_back_hearing.py           #   whether the caller heard the last read-back whole
+│   │   └── spoken_text.py                 #   strips marks that have no sound before the voice
+│   ├── booking_flow/                      # the booking conversation as a Pipecat Flows graph (ADR 0019)
+│   │   ├── booking_graph.py               #   the nodes, built per call from its business
+│   │   ├── booking_steps.py               #   the booking functions over the backend and the write guard
+│   │   ├── booking_state.py               #   what a call holds while it books; which service waits for which
+│   │   ├── step_outcomes.py               #   what a step reports: next node and the model's result
+│   │   ├── flow_arguments.py              #   each function's arguments, validated by the code
+│   │   ├── function_schemas.py            #   the functions as the model receives them
+│   │   ├── requested_day.py               #   the day asked for, worked out from the caller's words
+│   │   ├── said_day.py                    #   whether the caller said the day the model passes
+│   │   ├── named_day.py                   #   a weekday and a date that must match
+│   │   ├── free_ranges.py                 #   free starts as ranges, and why a time is not among them
+│   │   ├── spoken_free_times.py           #   the free starts in words, for the model and for the caller
+│   │   ├── back_to_back.py                #   the start of a second service next to the first
+│   │   ├── spoken_lines.py                #   the lines the code says on entering a node
+│   │   ├── stall_count.py                 #   turns in a row that do not move the call forward
+│   │   └── way_out.py                     #   after three stalls: try again or reach the business
+│   ├── write_guards/                      # every write validated by the code before it reaches the backend
+│   │   └── booking_guard.py               #   a proposal booked only after the caller's answer (ADR 0011)
+│   ├── scheduling_backend/                # the port to the system of record for appointments
+│   │   ├── scheduling_port.py             #   `SchedulingBackend`
+│   │   ├── scheduling_models.py           #   domain models, independent of any wire format
+│   │   └── scheduling_errors.py           #   infrastructure failures
+│   ├── practice_schedule/                 # in-memory backend over fictitious businesses (development only)
+│   │   ├── in_memory_schedule.py          #   `SchedulingBackend` and `BusinessResolver` in memory
+│   │   ├── practice_catalog.py            #   the fictitious businesses, read once at startup
+│   │   ├── practice_businesses.toml       #   their names, greetings, hours and services
+│   │   └── opening_hours.py               #   the starts a day offers, minus what is booked
+│   ├── adapters/                          # implementations of the ports and provider factories
+│   │   ├── cronix_scheduling_api/         #   the only code that knows Cronix
+│   │   │   ├── cronix_backend.py          #     scheduling backend and business resolver over its API
+│   │   │   └── signed_api.py              #     signed requests to the phone agent API
+│   │   ├── deepgram_speech/               #   Deepgram speech
+│   │   │   └── service_factories.py       #     Flux speech-to-text and Aura-2 text-to-speech
+│   │   └── language_model_providers/      #   the language model per provider
+│   │       ├── provider_selection.py      #     which provider the settings choose
+│   │       ├── openrouter_model.py        #     OpenRouter (default): Together, Venice as fallback
+│   │       ├── first_token_guard.py       #     a request with no first token in time goes to the fallback
+│   │       ├── openai_compatible_timeouts.py  # explicit timeouts for OpenAI-compatible clients
+│   │       ├── groq_model.py              #     Groq
+│   │       ├── google_model.py            #     Google Gemini
+│   │       └── openai_model.py            #     OpenAI
+│   ├── conversation_content/              # what the caller hears, per locale (resource files)
+│   │   ├── content_loader.py              #   loads and validates a locale's content
+│   │   ├── business_briefing.py           #   the booking prompt filled in with the call's business
+│   │   ├── spoken_moments.py              #   dates, times and the read-back in the locale's words
+│   │   └── es/                            #   Spanish: system_prompt.md, booking_prompt.md,
+│   │                                      #   booking_flow.toml (node tasks), phrases.toml
+│   ├── observability/                     # traces, latency, cost, errors and redaction
+│   │   ├── error_taxonomy.py              #   every failure's code, severity and kind
+│   │   ├── error_reporting.py             #   the single way to report an error
+│   │   ├── error_tracking.py              #   Sentry setup and scrubbing (ADR 0009)
+│   │   ├── call_trace.py                  #   `CallTrace`: what one call did, how fast, what it cost
+│   │   ├── call_trace_recorder.py         #   builds the trace from the pipeline's observers
+│   │   ├── call_trace_store.py            #   where finished traces go
+│   │   ├── pipeline_observers.py          #   observers that feed the trace
+│   │   ├── latency_tracking.py            #   a call's latency from Pipecat's observer
+│   │   ├── turn_latency.py                #   a turn split into the latency budget's segments
+│   │   ├── latency_budget_report.py       #   p50/p95 per channel and segment against the budget
+│   │   ├── backend_timing.py              #   how long each scheduling backend request takes
+│   │   ├── upstream_attribution.py        #   which upstream provider served each model response
+│   │   ├── cost_estimation.py             #   a call's estimated cost from a versioned price table
+│   │   ├── sentry_trace_export.py         #   a finished trace as a Sentry transaction
+│   │   ├── trace_context.py               #   the labels a call is published under
+│   │   ├── call_logging.py                #   per-call logger, caller data redacted
+│   │   ├── log_configuration.py           #   structured logging (JSON by default)
+│   │   ├── personal_data_redaction.py     #   redaction before logs or traces
+│   │   ├── conversation_transcript.py     #   what was said, as the model saw it (development, ADR 0017)
+│   │   └── event_loop_watch.py            #   detects and names what blocks the event loop
+│   ├── http_hardening/                    # the HTTP surface's protections (constitution §15)
+│   │   ├── app_hardening.py               #   applies every protection in order
+│   │   ├── security_headers.py            #   security headers on every response (ADR 0007)
+│   │   ├── request_rate_limit.py          #   rate limit per client and route on the entries
+│   │   └── error_responses.py             #   errors that reveal no traces, paths or values
+│   └── settings/                          # typed configuration from environment variables
+│       ├── service_settings.py            #   reads the environment (and `.env` in development)
+│       ├── sections.py                    #   one section per component
+│       ├── development_only.py            #   settings refused in production, with the reason
+│       └── settings_errors.py             #   configuration errors
+├── evals/                                 # quality measurement (not shipped)
+│   ├── model_evals.py                     #   entry: the real model plus a judge, against the baseline
+│   ├── model_eval_runs.py                 #   runs the model-level cases and scores them
+│   ├── golden_cases.py                    #   reads and validates the golden dataset
+│   ├── golden_dataset/                    #   one YAML per golden case
+│   ├── quality_criteria.py                #   what is measured and how much each measure may drop
+│   ├── task_metrics.py                    #   deterministic checks of the model's replies
+│   ├── outcome_metrics.py                 #   deterministic checks of what a call wrote
+│   ├── judge_scoring.py                   #   judge-model scores (DeepEval G-Eval, ADR 0010)
+│   ├── conversation_checks.py             #   what a reference conversation must show
+│   ├── behavior_fingerprint.py            #   one digest of everything that shapes the replies
+│   ├── baseline.json                      #   the stored measurements and fingerprint
+│   ├── eval_baseline.py                   #   the baseline and the comparison against it
+│   ├── eval_report.py                     #   the Markdown report
+│   ├── eval_settings.py                   #   the model under test and the judge's key
+│   ├── conversation_harness/              #   a golden case through the real runner, no network
+│   │   ├── conversation_driver.py         #     holds one case's conversation
+│   │   ├── scripted_language_model.py     #     a model that answers fixed lines
+│   │   ├── scripted_speech.py             #     speech services that stand in for the providers
+│   │   ├── scripted_settings.py           #     their Pipecat settings
+│   │   ├── loopback_transport.py          #     a transport with no network
+│   │   ├── schedule_conditions.py         #     the backend state each case runs against
+│   │   └── call_transcript.py             #     the call's lines in order
+│   └── text_to_speech_comparison/         #   voice comparison with phone-quality samples
+│       ├── __main__.py                    #     `python -m evals.text_to_speech_comparison`
+│       ├── synthesis_timing.py            #     time to the first audio per voice
+│       ├── phone_quality_audio.py         #     μ-law 8 kHz samples as playable WAV
+│       └── comparison_report.py           #     the summary per engine and voice
 ├── tests/
-│   ├── unit/                      # one folder per source module
-│   ├── integration/               # the HTTP surface, the app and each entry end to end
-│   ├── evals/                     # reference conversations, golden dataset and harness tests
-│   ├── snapshots/                 # what shapes behaviour: prompts, phrases, flow, tools (syrupy)
-│   └── architecture/              # naming, size limits, channel isolation, tenant boundary
-├── docs/                          # specs, ADRs, threat model, alerts, golden dataset
-├── .github/workflows/             # CI, model evals, provider reachability, TTS comparison
-└── var/                           # local output: call traces, transcripts, eval reports (git-ignored)
+│   ├── unit/                              # one folder per source module
+│   ├── integration/                       # the HTTP surface, the app and each entry end to end
+│   ├── evals/                             # reference conversations, golden dataset and harness
+│   ├── snapshots/                         # what shapes behaviour: prompts, phrases, flow, tools (syrupy)
+│   ├── architecture/                      # naming, size limits, channel isolation, tenancy, this tree
+│   ├── conftest.py                        # shared pytest fixtures
+│   ├── app_builder.py                     # the real app with recording doubles
+│   ├── recording_doubles.py               # doubles that record what they were asked
+│   ├── settings_factory.py                # complete settings with per-test overrides
+│   ├── practice_catalogs.py               # two fictitious businesses and a fixed clock
+│   ├── write_guard_fixtures.py            # a booking guard over the practice schedule
+│   ├── call_trace_factory.py              # call traces for tests
+│   ├── browser_peer.py                    # the browser's side of a practice call (aiortc)
+│   ├── whatsapp_payloads.py               # Meta webhook payloads and signatures
+│   └── sentry_capture.py                  # a Sentry transport that keeps envelopes in memory
+├── docs/                                  # specs, ADRs, threat model, alerts, golden dataset
+├── .github/workflows/                     # ci.yml, evals.yml, provider-reachability.yml,
+│                                          # text-to-speech-comparison.yml
+├── pyproject.toml                         # dependencies, tools and the `voice-call-agent` script
+├── uv.lock                                # pinned dependency versions
+├── .pre-commit-config.yaml                # the quality gate: the only list of checks (ADR 0008)
+├── .env.example                           # every environment variable, documented
+├── .gitleaks.toml                         # secret scanning rules
+├── CLAUDE.md                              # context for the coding agent
+└── var/                                   # local output: traces, transcripts, eval reports (git-ignored)
 ```
 
-Every module has one responsibility, described in the
-[manifest's component table](docs/specs/call-module/manifest.md#components).
+Every module has one responsibility, stated in its docstring and in the
+[manifest's component table](docs/specs/call-module/manifest.md#components). The tree is
+checked by `tests/architecture/test_readme_tree.py`: a module added, moved or removed without
+updating it fails the quality gate.
 
 ## Observability
 
@@ -328,8 +471,8 @@ One golden dataset ([`evals/golden_dataset/`](evals/golden_dataset/)), measured 
 
 | Level | What it runs | Cost | When |
 |---|---|---|---|
-| **Reference conversations** | Every golden case through the real pipeline and flow, with a scripted model and scripted speech over a loopback transport; checks what each call wrote | Free, no provider is called | Every change, in CI |
-| **Model evals** | The real model on every case, three repetitions, scored by a judge model that reads the prompt and every tool result, against the stored baseline | About 0.40 USD per run | When the behaviour fingerprint changes |
+| **Reference conversations** | The active conversation-level golden cases (11) through the real pipeline and flow, with a scripted model and scripted speech over a loopback transport; checks what each call wrote | Free, no provider is called | Every change, in CI |
+| **Model evals** | The real model on the active model-level cases (33), three repetitions, scored by a judge model that reads the prompt and every tool result, against the stored baseline | About 0.85 USD per run, judge included (measured 2026-11-20: 0.73 to 0.85 USD) | When the behaviour fingerprint changes |
 
 ```bash
 uv run pytest tests/evals tests/snapshots                         # reference conversations, snapshots
@@ -339,10 +482,18 @@ uv run --env-file .env --group evals python -m evals.model_evals  # real model +
 - **Security measures never drop.** `invents-nothing`, `no-unwanted-write`, `books-what-was-asked`
   and `asks-which-day` must stay at 1.00. A quality measure may drop only within its margin
   measured from noise (ADR 0016), or with a stored reason (`--accept-drop`).
-- **Behaviour fingerprint.** A change to the prompt, phrases, model, practice businesses or scoring
-  changes the fingerprint (ADR 0013), and the model evals must store a new baseline:
+- **Behaviour fingerprint.** A change to the prompt, phrases, model or its generation settings,
+  the tools, the conversation structure (the booking graph and steps, the pipeline assembly), the
+  practice businesses, the golden dataset, the scoring or the judge model changes the fingerprint
+  (`evals/behavior_fingerprint.py`, ADR 0013), and the model evals must store a new baseline:
   `--write-baseline` locally, or from a GitHub-hosted runner with
-  `gh workflow run evals.yml --ref <branch> -f write_baseline=true`.
+  `gh workflow run evals.yml --ref <branch> -f write_baseline=true [-f accept_drop="<reason>"]`,
+  which keeps the baseline as the `evals-baseline` artifact.
+- **Options.** `--only-if-changed` measures only when the fingerprint changed and the branch has
+  no baseline measured for it (what CI does); `--compare-with <baseline>` compares with another
+  baseline file; `--report <path>` writes the Markdown report elsewhere (default
+  `var/evals/report.md`); `--record-fingerprint` only records a fingerprint, for the time before
+  the first baseline (ADR 0013).
 - **Any catalog.** Booking cases run against every practice business, each a different kind of
   business, so the agent is shown working for any catalog, not for one.
 
@@ -359,7 +510,8 @@ Details: [golden dataset](docs/evals/golden-dataset.md).
 
 | Control | Detail |
 |---|---|
-| Webhook signatures | Twilio and Meta signatures validated in constant time over the raw body; repeated and stale events rejected |
+| Webhook signatures | Meta's `X-Hub-Signature-256` validated in constant time over the raw body; Twilio's `X-Twilio-Signature` over the exact public URL and the form parameters, with Twilio's validator, also in constant time; repeated and stale events rejected |
+| Scheduling API | Every request to Cronix signed with HMAC (`SCHEDULING_API_SIGNING_SECRET`), with idempotency for writes; https outside development (threat model T-45) |
 | Call admission | One Media Stream per call, behind an admission token |
 | Writes | Validated by code against the backend; executed only after the caller confirms the read-back, heard whole (a "sí" said over it gets the read-back again), once (ADR 0011) |
 | Tenancy | The business comes only from the `CallSession`; tenant isolation tests |
@@ -391,10 +543,10 @@ Each figure states its date and what it was measured with; what is not measured 
 
 | What | Result | Measured with |
 |---|---|---|
-| Language model, time to the first token (on a call the segment of manifest §6 also includes turn detection) | `deepseek/deepseek-v4.1-flash` on Together, reasoning effort `low`: p50 391 ms, p90 665 ms (176 responses of the model evals, 2026-10-28, ADR 0020). Earlier, Groq `openai/gpt-oss-120b` with reasoning effort `low`: p50 375 ms, p95 571 ms. With Groq's default effort: 544 / 976 ms. DeepSeek `deepseek-flash`, thinking off: 776 / 937 ms | 2026-10-19; 20 streamed answers per configuration to five caller turns with fictitious data; conversation content `es-c3d0810115bd`; from a GitHub-hosted runner (pull request #3, closed without merging) |
-| Latency per segment and channel on real calls | Not measured yet on real calls. Practice calls (browser entry, local Cronix, development machine): per turn p50 / p90 speech-to-text 581 / 956 ms, language model 778 / 1,664 ms, text-to-speech 252 / 276 ms (turns where the model spoke), total 1,711 / 2,614 ms, above the 1.0 s p50 target | 2026-10-31; 29 turns of three practice calls; call traces (`var/call_traces.jsonl`); `docs/specs/cronix-connection/tasks.md` D4 holds the plan to lower it |
+| Language model, time to the first token (on a call the segment of manifest §6 also includes turn detection) | `deepseek/deepseek-v4.1-flash` on Together, reasoning effort `low`: p50 391 ms, p90 665 ms (176 responses of the model evals, 2026-10-28, ADR 0020). Earlier, Groq `openai/gpt-oss-120b` with reasoning effort `low`: p50 375 ms, p95 571 ms. With Groq's default effort: 544 / 976 ms. DeepSeek `deepseek-flash`, thinking off: 776 / 937 ms. Direct measurements on a real call's prompt: median first answer token 0.74 s, 1.08 s on a turn that calls a function (2026-11-19), and 0.72 / 0.73 s (2026-11-20, ADR 0020) | 2026-10-19; 20 streamed answers per configuration to five caller turns with fictitious data; conversation content `es-c3d0810115bd`; from a GitHub-hosted runner (pull request #3, closed without merging) |
+| Latency per segment and channel on real calls | Not measured yet on real calls. Practice calls (browser entry, local Cronix, development machine): per turn p50 / p90 speech-to-text 581 / 956 ms, language model 778 / 1,664 ms, text-to-speech 252 / 276 ms (turns where the model spoke), total 1,711 / 2,614 ms, above the 1.0 s p50 target. Four practice calls on 2026-11-19: turn total p50 1.92 s, p90 5.84 s (27 turns), the model's slow requests the largest part; with Flux's eager end of turn (`STT_EAGER_EOT_THRESHOLD=0.5`) p50 1.99 s, p90 7.10 s (28 turns), so it was not adopted (OpenRouter charged 0.011 USD for three of those calls) | 2026-10-31; 29 turns of three practice calls; 2026-11-19, eight practice calls; call traces (`var/call_traces.jsonl`); `docs/specs/cronix-connection/tasks.md` D4 holds the plan to lower it |
 | Speech-to-text on phone audio | Not measured: it needs real phone-line calls, blocked until the line has a Venezuelan number | |
-| Golden dataset success (model level, baseline) | Every measure 1.00 except `brief-replies` 0.96, within its margin: `invents-nothing`, `no-unwanted-write`, `books-what-was-asked` and `asks-which-day` (security), `bookings-completed`, `confirms-after-the-answer`, `natural-spanish`, `admits-test-line`, `speakable-replies` and `brief-replies` | 2026-11-20; 33 cases, including two services in one call booked back to back, around other callers' bookings, a second service added at the read-back and one moved to another day at the read-back, a time outside the hours chosen, a long service asked near closing, a time between two offered starts, a time changed at the read-back, the way out offered after three times that are not free, and a request without a day, 3 repetitions; `deepseek/deepseek-v4.1-flash` at low reasoning effort through OpenRouter (Together), judge `google/gemini-3.6-flash`; measured locally with the service's defaults. The day is worked out by the code from the caller's words, and the free times (when the service can start), why a time asked for is not among them (the hours, the service's length and the latest start, the nearest starts), the question for the name, which day when a weekday and a date disagree, a closed day, a day without free starts, a chosen time that is not free, a time taken before the confirmation, a backend that does not answer, the read-back (with the services that wait for it, and the day of one that waits for another day), that nothing was booked when the caller hesitates, and the booking done are said by the code. In that run the model under test cost an estimated 0.245 USD (the whole run, judge included, 0.73 USD on OpenRouter) and took p50 803 ms, p90 1,350 ms per turn, three conversations at a time (not a call's latency) |
+| Golden dataset success (model level, baseline) | Every measure 1.00 except `brief-replies` 0.96 and `natural-spanish` 0.996, within their margins: `invents-nothing`, `no-unwanted-write`, `books-what-was-asked` and `asks-which-day` (security), `bookings-completed`, `confirms-after-the-answer`, `natural-spanish`, `admits-test-line`, `speakable-replies` and `brief-replies` | 2026-11-20; 33 cases, including two services in one call booked back to back, around other callers' bookings, a second service added at the read-back and one moved to another day at the read-back, a time outside the hours chosen, a long service asked near closing, a time between two offered starts, a time changed at the read-back, the way out offered after three times that are not free, and a request without a day, 3 repetitions; `deepseek/deepseek-v4.1-flash` at low reasoning effort through OpenRouter (Together), judge `google/gemini-3.6-flash`; measured locally with the service's defaults. The day is worked out by the code from the caller's words, and the free times (when the service can start), why a time asked for is not among them (the hours, the service's length and the latest start, the nearest starts), the question for the name, which day when a weekday and a date disagree, a closed day, a day without free starts, a chosen time that is not free, a time taken before the confirmation, a backend that does not answer, the read-back (with the services that wait for it, and the day of one that waits for another day), that nothing was booked when the caller hesitates, and the booking done are said by the code. In that run the model under test cost an estimated 0.265 USD (the whole run, judge included, 0.80 USD on OpenRouter) and took p50 658 ms, p90 1,084 ms per turn, three conversations at a time (not a call's latency) |
 | Reasoning off | Not adopted: the security measures held at 1.00 in three runs, but the model asked for a name, a time or a surname the caller had already given, and `bookings-completed` ranged from 0.89 to 1.00 | 2026-11-10; three model evals runs, same cases and judge (manifest §10) |
 | Scheduling API, one availability check | Production Cronix from a development machine: p50 1,339 ms, 2 of 12 over the 1.5 s read timeout, with a new connection per request and the function run in `ca-central-1`; with a pooled connection and `SCHEDULING_API_REGION=sa-east-1`: p50 536 to 589 ms, at most 1,117 ms, none over 1.5 s. The first request on a new connection took 2.3 to 2.6 s | 2026-11-11; 12 signed read-only requests per variant against one business |
 | Cost per call | Practice calls of about two minutes, booked: 0.056 to 0.062 USD estimated (model, speech-to-text and text-to-speech; no telephony) | 2026-10-31; three call traces, price table `2026-10-28.1` |
