@@ -2,7 +2,9 @@
 
 OpenRouter routes each request to Together first and, on a rate limit or failure, to Venice: the
 two fastest providers of the model when it was chosen (ADR 0020), with every parameter the service
-sends, and neither may collect the data (manifest §10, §11). Which one answered goes to the call
+sends, and neither may collect the data (manifest §10, §11). A request that shows no sign of life
+within `stall_timeout_seconds` is sent again to Venice alone, and after two such stalls the
+rest of the call goes to Venice (`first_token_guard.py`). Which one answered goes to the call
 trace.
 
 Another model (`LLM_MODEL`, to measure candidates) goes to any provider that serves it with every
@@ -10,6 +12,7 @@ parameter sent and does not collect the data.
 """
 
 from collections.abc import AsyncIterator, Callable, Mapping
+from typing import Any
 
 from openai import AsyncOpenAI, AsyncStream
 from openai.types.chat import ChatCompletionChunk
@@ -21,6 +24,10 @@ from pipecat.services.openrouter.llm import (
     OpenRouterProviderPreferences,
 )
 
+from voice_call_agent.adapters.language_model_providers.first_token_guard import (
+    CompletionStream,
+    FirstTokenGuard,
+)
 from voice_call_agent.adapters.language_model_providers.openai_compatible_timeouts import (
     with_request_timeout,
 )
@@ -38,6 +45,14 @@ TOGETHER_THEN_VENICE = OpenRouterProviderPreferences(
 )
 """Together first, Venice when Together fails, never another provider: both serve the model with
 tools and reasoning effort at the same price, and neither may collect the call's data."""
+VENICE_ONLY = OpenRouterProviderPreferences(
+    order=["venice"],
+    only=["venice"],
+    allow_fallbacks=False,
+    require_parameters=True,
+    data_collection="deny",
+)
+"""Where a request Together left without a sign of life goes."""
 ANY_PROVIDER_WITHOUT_DATA_COLLECTION = OpenRouterProviderPreferences(
     require_parameters=True, data_collection="deny"
 )
@@ -50,10 +65,19 @@ class TimeBoundOpenRouterLLMService(OpenRouterLLMService):
     """`OpenRouterLLMService` whose HTTP client has an explicit request timeout."""
 
     def __init__(
-        self, *, api_key: str, settings: OpenRouterLLMSettings, request_timeout_seconds: float
+        self,
+        *,
+        api_key: str,
+        settings: OpenRouterLLMSettings,
+        request_timeout_seconds: float,
+        stall_timeout_seconds: float,
+        fallback: OpenRouterProviderPreferences | None = None,
     ) -> None:
         # The base initializer calls `create_client`, so the timeout is stored first.
         self._request_timeout_seconds = request_timeout_seconds
+        self._fallback = fallback
+        self._guard = FirstTokenGuard(stall_timeout_seconds)
+        self._last_params: dict[str, Any] = {}  # Any: the SDK's keyword arguments.
         super().__init__(api_key=api_key, settings=settings)
 
     def create_client(
@@ -76,16 +100,50 @@ class TimeBoundOpenRouterLLMService(OpenRouterLLMService):
         )
         return with_request_timeout(client, self._request_timeout_seconds)
 
+    def build_chat_completion_params(
+        self,
+        params_from_context: Any,  # Any: Pipecat's invocation parameters, untyped here.
+    ) -> dict[str, Any]:  # Any: the SDK's keyword arguments.
+        params = super().build_chat_completion_params(params_from_context)
+        if self._fallback is not None and self._guard.prefers_fallback:
+            params = _routed(params, self._fallback)
+        self._last_params = params
+        return params
+
     async def get_chat_completions(self, context: LLMContext) -> AsyncStream[ChatCompletionChunk]:
-        stream = await super().get_chat_completions(context)
+        open_primary = super().get_chat_completions
+
+        async def primary() -> CompletionStream:
+            return await open_primary(context)
+
+        fallback_provider = None if self._guard.prefers_fallback else self._fallback
+
+        async def fallback() -> CompletionStream:
+            stream: AsyncStream[ChatCompletionChunk] = await self._client.chat.completions.create(
+                **_routed(self._last_params, fallback_provider or VENICE_ONLY)
+            )
+            return stream
+
+        stream = await self._guard.open(primary, fallback if fallback_provider else None)
         # The wrapper keeps the stream's interface (iteration and closing), not its type.
         return _UpstreamReportingStream(stream)  # type: ignore[return-value]
+
+
+def _routed(
+    params: dict[str, Any], provider: OpenRouterProviderPreferences
+) -> dict[str, Any]:  # Any: the SDK's keyword arguments.
+    """The same request, sent only to `provider`."""
+    extra_body = {
+        **params.get("extra_body", {}),
+        "provider": provider.model_dump(exclude_none=True),
+    }
+    return {**params, "extra_body": extra_body}
 
 
 class _UpstreamReportingStream:
     """A completion stream that reports which upstream provider OpenRouter routed it to."""
 
-    def __init__(self, stream: AsyncStream[ChatCompletionChunk]) -> None:
+    def __init__(self, stream: CompletionStream) -> None:
         self._stream = stream
 
     def __aiter__(self) -> AsyncIterator[ChatCompletionChunk]:
@@ -120,6 +178,8 @@ def openrouter_model_factory(settings: LanguageModelSettings) -> Callable[[str],
             api_key=api_key,
             settings=model_settings,
             request_timeout_seconds=settings.request_timeout_seconds,
+            stall_timeout_seconds=settings.stall_timeout_seconds,
+            fallback=VENICE_ONLY if routing is TOGETHER_THEN_VENICE else None,
         )
 
     return create

@@ -68,6 +68,7 @@ class ServiceSettings(BaseSettings):
     """OpenRouter, to Together then Venice (manifest §7, ADR 0020)."""
     llm_model: str | None = None
     llm_request_timeout_seconds: float = 10.0
+    llm_stall_timeout_seconds: float = Field(default=3.0, gt=0, le=10.0)
     groq_api_key: SecretStr | None = None
     google_api_key: SecretStr | None = None
     openai_api_key: SecretStr | None = None
@@ -183,6 +184,7 @@ class ServiceSettings(BaseSettings):
             api_key=api_key,
             model=self.llm_model,
             request_timeout_seconds=self.llm_request_timeout_seconds,
+            stall_timeout_seconds=self.llm_stall_timeout_seconds,
         )
 
     def twilio_media_streams(self) -> TwilioMediaStreamsSettings | None:

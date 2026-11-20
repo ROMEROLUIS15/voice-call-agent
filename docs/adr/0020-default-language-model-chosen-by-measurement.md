@@ -3,6 +3,10 @@
 *   **Status:** Accepted
 *   **Date:** 2026-10-28
 
+## Changes
+
+*   2026-11-19: a request that shows no sign of life (answer text, reasoning or a tool call) within `LLM_STALL_TIMEOUT_SECONDS` (3 s) is sent again to Venice alone, and after two such stalls the rest of the call goes to Venice. Four practice calls showed Together stalling before the first token on 3 of 37 requests (5.9 to 10.5 s); a direct measurement the same day kept Together first: median first answer 0.74 s (1.08 s with a function call) against Venice's 1.47 s (1.84 s), BaseTen's 1.24 s (1.84 s) and DeepInfra's 1.25 s (2.36 s).
+
 ## Context
 
 The booking flow (ADR 0019) left the model's own weaknesses to be settled by measurement. With `openai/gpt-oss-120b` on Groq, a security measure of the model evals moved between runs of the same code: in one run of three repetitions, a caller who changed the service while giving the name was booked the earlier service (`books-what-was-asked` 0.96), a failure also heard in a practice call. A security measure may never drop (constitution §16), so every later change to the prompt or the flow would depend on that luck. The model also matters for latency: the target is 1.0 s p50 to the first audio (manifest §6), and the model's time to the first token is most of the turn.

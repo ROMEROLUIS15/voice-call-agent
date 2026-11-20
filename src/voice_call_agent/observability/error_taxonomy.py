@@ -27,6 +27,7 @@ class ErrorCode(StrEnum):
     STT_EXCEPTION = "STT_EXCEPTION"
     LLM_EXCEPTION = "LLM_EXCEPTION"
     LLM_EMPTY_RESPONSE = "LLM_EMPTY_RESPONSE"
+    LLM_STALLED = "LLM_STALLED"
     MODEL_LEAKED_TURN = "MODEL_LEAKED_TURN"
     TTS_EXCEPTION = "TTS_EXCEPTION"
     PIPELINE_EXCEPTION = "PIPELINE_EXCEPTION"
@@ -112,6 +113,7 @@ ERROR_CATALOG: dict[ErrorCode, ErrorSpec] = {
         _failure(ErrorCode.STT_EXCEPTION, _E, "speech-to-text service failed"),
         _failure(ErrorCode.LLM_EXCEPTION, _E, "language model service failed"),
         _failure(ErrorCode.LLM_EMPTY_RESPONSE, _E, "the language model answered nothing"),
+        _failure(ErrorCode.LLM_STALLED, _W, "the model sent nothing in time; sent to the fallback"),
         _failure(ErrorCode.MODEL_LEAKED_TURN, _E, "the model wrote a turn into its reply; dropped"),
         _failure(ErrorCode.TTS_EXCEPTION, _E, "text-to-speech service failed"),
         _failure(ErrorCode.PIPELINE_EXCEPTION, _E, "pipeline processor failed"),

@@ -101,6 +101,14 @@ def test_flux_eager_end_of_turn_is_off_unless_a_threshold_is_configured() -> Non
     assert make_service_settings(stt_eager_eot_threshold=0.5).speech().eager_eot_threshold == 0.5
 
 
+def test_the_model_has_three_seconds_to_show_life_unless_configured() -> None:
+    assert make_service_settings().language_model().stall_timeout_seconds == 3.0
+    configured = make_service_settings(llm_stall_timeout_seconds=2.0)
+    assert configured.language_model().stall_timeout_seconds == 2.0
+    with pytest.raises(ValidationError):
+        make_service_settings(llm_stall_timeout_seconds=0)
+
+
 @pytest.mark.parametrize("threshold", [0.2, 0.8, 0.9])
 def test_an_eager_threshold_must_lie_below_the_end_of_turn_threshold(threshold: float) -> None:
     # A prediction at or above the end of turn's own confidence would never come before it.

@@ -213,7 +213,11 @@ What changes in Cronix is tracked here, not in Cronix's own specs, unless the ch
         1.5 to 3.0 s when the caller paused mid-sentence. After the changes of 2026-10-31 (three
         practice calls, 29 turns): total p50 1.71 s, p90 2.61 s; speech-to-text p50 581 ms, p90
         956 ms; language model p50 778 ms, p90 1,664 ms; text-to-speech p50 252 ms. The model is
-        the largest part, and the plan below lowers it first.
+        the largest part, and the plan below lowers it first. 2026-11-19, four practice calls,
+        37 model requests: 30 started in under 1.4 s; four reasoned 142 to 214 tokens (2.0 to
+        3.2 s to start); three stalled at Together (5.9, 6.4, 10.5 s, the last until the 10 s
+        timeout). A request without a sign of life in 3 s now goes to Venice
+        (`LLM_STALL_TIMEOUT_SECONDS`); measured in practice calls next.
   - [x] The time spent in the scheduling API is visible per request: each request of the
         conversation lands in the call's trace (`backend_requests`: operation, start, duration,
         outcome) and in Sentry (a `scheduling.request` span, the `voice.scheduling.request`
