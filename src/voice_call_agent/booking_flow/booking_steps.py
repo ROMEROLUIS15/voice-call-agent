@@ -13,8 +13,13 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import date, time
 from typing import Any
 
-from voice_call_agent.booking_flow.back_to_back import back_to_back_start
-from voice_call_agent.booking_flow.booking_state import PendingRequest, Slot, TimeChoice
+from voice_call_agent.booking_flow.back_to_back import start_next_to
+from voice_call_agent.booking_flow.booking_state import (
+    PendingRequest,
+    Slot,
+    TimeChoice,
+    joins_the_request,
+)
 from voice_call_agent.booking_flow.flow_arguments import (
     CheckAvailabilityArguments,
     ProposeBookingArguments,
@@ -85,6 +90,8 @@ class BookingSteps:
         self.proposal: Proposed | None = None
         self.booked: Proposed | None = None
         """The proposal the backend booked last: the code says it to the caller."""
+        self._done: tuple[ServiceOffering, date, time] | None = None
+        """The service, day and start booked last: a service asked for after it goes next to it."""
         self.day_question: DayQuestion | None = None
         """A weekday and a date the caller named that do not match: the code asks which."""
         self.pending: list[PendingRequest] = []
@@ -147,7 +154,9 @@ class BookingSteps:
         service = self._catalog.get(call.service_id)
         if service is None:
             return StepOutcome({"status": "unknown_service"}, None)
-        adds = self._adds_to_the_request(service, call.in_addition)
+        request = self._request[0] if self._request else None
+        same_turn = self._request is not None and self._request[1] == self._guard.caller_turns()
+        adds = joins_the_request(request, service.id, same_turn, self.pending, call.in_addition)
         if not adds:
             # A new request: nothing chosen or proposed for the earlier one is proposed or booked.
             self.slot, self.choice, self.proposal, self.day_question = None, None, None, None
@@ -159,25 +168,18 @@ class BookingSteps:
             # Asked again, it waits once, with what was said last.
             waiting = [waiting for waiting in self.pending if waiting.service.id != service.id]
             self.pending = [*waiting, PendingRequest(service, asked, call.start, call.client_name)]
-            # Asked in the same response as the request: it must not replace that one's step.
-            same_turn = self._request[1] == self._guard.caller_turns()
             after = self._catalog[self._request[0]].name
             queued = {"status": "queued", "service": service.name, "after": after}
             if self.proposal is not None:  # Read back again, with the services that wait.
                 return StepOutcome(queued, Step.CONFIRM)
+            # Asked in the same response as the request: it must not replace that one's step.
             return StepOutcome(queued, None, silent=same_turn)
         self.pending = [waiting for waiting in self.pending if waiting.service.id != service.id]
-        return await self._offer(service, asked, call.start, call.client_name)
-
-    def _adds_to_the_request(self, service: ServiceOffering, in_addition: bool | None) -> bool:
-        """A different service asked for while one is being booked, in the same response or
-        said to be besides it, waits for it; otherwise it replaces it. The request lasts until
-        it is booked or replaced: a change at the read-back clears its time, not the request."""
-        if self._request is None:
-            return False
-        service_id, turn = self._request
-        same_turn = turn == self._guard.caller_turns()
-        return service.id != service_id and (same_turn or bool(in_addition))
+        start, known = call.start, None
+        if self._done is not None:  # Asked for once another is booked: next to it, that day.
+            next_to = (self._backend, self._call_id, self._done, service, asked, call.start)
+            start, known = await start_next_to(*next_to)
+        return await self._offer(service, asked, start, call.client_name, known)
 
     async def _offer(
         self,
@@ -255,10 +257,11 @@ class BookingSteps:
         if isinstance(result, Booked):
             self.booked, self._client_name = proposal, proposal.client_name
             first = self.slot.service if self.slot is not None else None
+            self._done = (first, proposal.day, proposal.start) if first is not None else None
             self.slot, self.choice, self.proposal, self._request = None, None, None, None
             if not self.pending:
                 return StepOutcome({"status": "booked"}, Step.BOOKED)
-            return await self._book_the_next(proposal, first)
+            return await self._book_the_next(proposal)
         if result.reason == ConfirmationRefusal.CALLER_HAS_NOT_ANSWERED:
             return StepOutcome({"status": "waiting_for_the_answer"}, None)
         if result.reason == ConfirmationRefusal.READ_BACK_NOT_HEARD:  # Spoken over: read again.
@@ -270,20 +273,16 @@ class BookingSteps:
         self.slot, self.proposal = None, None
         return StepOutcome({"status": "slot_taken"}, Step.REQUEST, self._content.slot_taken)
 
-    async def _book_the_next(self, done: Proposed, first: ServiceOffering | None) -> StepOutcome:
+    async def _book_the_next(self, done: Proposed) -> StepOutcome:
         """The code says the booking is done and goes on with the next service asked for: on
         the same day and with no other time asked, as close to the first as the schedule allows
         (right after it, by each service's duration), never over another caller's booking."""
         following = self.pending.pop(0)
         self._request = (following.service.id, self._guard.caller_turns())
         start, known = following.start, None
-        together = following.day == done.day and following.start in (None, done.start)
-        if together and first is not None:
-            service = following.service
-            known = await self._backend.availability(self._call_id, service.id, following.day)
-            if isinstance(known, AvailableSlots):
-                durations = (first.duration_min, service.duration_min)
-                start = back_to_back_start(known.slots, done.start, *durations) or start
+        if self._done is not None:
+            next_to = (self._backend, self._call_id, self._done, following.service)
+            start, known = await start_next_to(*next_to, following.day, following.start)
         offered = await self._offer(
             following.service, following.day, start, following.client_name, known
         )

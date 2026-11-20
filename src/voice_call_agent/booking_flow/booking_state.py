@@ -1,6 +1,7 @@
 """What one call holds while it books: the slot or the times being chosen, and the services the
 caller asked for that wait for the one being booked."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, time
 
@@ -38,3 +39,25 @@ class PendingRequest:
     day: date
     start: time | None
     client_name: str | None
+
+
+def joins_the_request(
+    request: str | None,
+    service_id: str,
+    same_turn: bool,
+    waiting: Sequence[PendingRequest],
+    in_addition: bool | None,
+) -> bool:
+    """Whether a service asked for waits for the request being booked instead of replacing it.
+
+    A different service waits when it is asked for in the same response as the request, said
+    to be besides it, or already waiting: asked for again, it is being moved to another day or
+    time, and the one being booked is kept. From a later turn, only `in_addition` false (the
+    caller leaves the one being booked for it) or a service not waiting replaces the request.
+    The request lasts until it is booked or replaced: a change at the read-back clears its
+    time, not the request.
+    """
+    if request is None or service_id == request:
+        return False
+    already_waiting = any(pending.service.id == service_id for pending in waiting)
+    return same_turn or bool(in_addition) or (already_waiting and in_addition is None)

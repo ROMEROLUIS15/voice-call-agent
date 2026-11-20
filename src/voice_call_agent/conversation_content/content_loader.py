@@ -184,6 +184,8 @@ class ConversationContent(BaseModel):
     """The proposal as the code reads it back before the caller's yes (ADR 0019)."""
     read_back_then: str
     """The read-back while other services wait for this one; also takes `{next}`."""
+    waiting_on_another_day: str
+    """A waiting service in `{next}` with its own day: `{service}` and `{day}`."""
     read_back_again: str
     """Said before reading the proposal back again, when the caller spoke over it."""
     read_back_question: str
@@ -231,6 +233,7 @@ class _Phrases(BaseModel):
     which_day: str
     read_back: str
     read_back_then: str
+    waiting_on_another_day: str
     read_back_again: str
     read_back_question: str
     booked: str
@@ -276,6 +279,7 @@ def load_conversation_content(locale: str = DEFAULT_LOCALE) -> ConversationConte
         which_day=phrases.which_day,
         read_back=phrases.read_back,
         read_back_then=phrases.read_back_then,
+        waiting_on_another_day=phrases.waiting_on_another_day,
         read_back_again=phrases.read_back_again,
         read_back_question=phrases.read_back_question,
         booked=phrases.booked,

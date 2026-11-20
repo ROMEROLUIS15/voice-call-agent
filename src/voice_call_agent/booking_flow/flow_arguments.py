@@ -84,7 +84,9 @@ class CheckAvailabilityArguments(_Arguments):
         default=None,
         description=(
             'true when the caller wants this service besides the one being booked ("y también '
-            'una manicura"), not instead of it: the system books it next.'
+            'una manicura"), not instead of it: the system books it next. false only when the '
+            "caller leaves the one being booked for this one. Leave it out to move a service "
+            "already waiting to another day or time: it keeps waiting."
         ),
     )
 
