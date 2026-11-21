@@ -142,7 +142,7 @@ def test_a_provider_failure_during_the_run_cannot_run(
         raise failure
 
     monkeypatch.setattr(model_evals, "run_cases", failing_run)
-    monkeypatch.setattr(model_evals, "ConversationJudge", lambda api_key: object())
+    monkeypatch.setattr(model_evals, "AllCriteriaJudge", lambda api_key: object())
     report = tmp_path / "report.md"
 
     assert main(["--report", str(report)]) == EXIT_CANNOT_RUN

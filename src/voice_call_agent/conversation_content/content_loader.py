@@ -12,32 +12,10 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from voice_call_agent.conversation_content.booking_briefing_content import BookingBriefing
+
 DEFAULT_LOCALE = "es"
 _PACKAGE = __name__.rpartition(".")[0]
-
-
-class BookingBriefing(BaseModel):
-    """How the booking prompt states a business's date, opening hours and services."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    weekdays: tuple[str, ...] = Field(min_length=7, max_length=7)
-    """Monday first, as `date.weekday()` counts."""
-    months: tuple[str, ...] = Field(min_length=12, max_length=12)
-    relative_days: dict[str, tuple[str, ...]]
-    """The ways a caller says `today`, `tomorrow` and `day_after_tomorrow`."""
-    first_of_month: str
-    """How a caller names the first day of a month, besides its number."""
-    today: str
-    open_day: str
-    closed_day: str
-    service: str
-    price: str
-    """Takes `{price}` and `{currency}`, the currency's name from `currencies`."""
-    no_price: str
-    """For a service whose business publishes no price."""
-    currencies: dict[str, str]
-    """How each ISO 4217 code is said; a code missing here is said as the code."""
 
 
 class SpokenMoments(BaseModel):

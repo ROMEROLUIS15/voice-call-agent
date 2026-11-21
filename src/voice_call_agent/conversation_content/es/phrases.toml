@@ -68,6 +68,11 @@ closed_day = "{weekday} cerrado"
 service = "{name} [{id}]: {minutes} minutos"
 price = ", precio {price} {currency}"
 no_price = ", precio no publicado"
+# The register the model keeps, worked out by the code from the business's greeting: the words
+# that mark tú and usted, and what the booking prompt says for each. A greeting with neither or
+# both leaves the model to follow the greeting itself.
+register_words = { informal = ["te", "tú", "tu", "puedes", "quieres"], formal = ["le", "usted", "puede", "quiere"] }
+address = { informal = "Trata a la persona de tú, como el saludo del negocio, en toda la llamada y también al despedirte: «te», «tu», «quieres»; nunca de usted, ni «le», «usted» o «su» para referirte a ella.", formal = "Trata a la persona de usted, como el saludo del negocio, en toda la llamada y también al despedirte: «le», «usted», «su», «quiere»; nunca de tú, ni «te», «tú» o «tu» para referirte a ella.", inferred = "Trata a la persona como lo hace el saludo del negocio, de tú o de usted, igual en toda la llamada, también al despedirte." }
 
 # How dates and times are said aloud (the read-back, a day in a tool's result).
 # The currency a business gives its prices in (ISO 4217), as it is said.

@@ -84,7 +84,9 @@ sequenceDiagram
    admits the call against the instance's concurrency limit.
 2. **Business.** On the phone line each business has its own number, so the dialed number
    identifies it before the greeting. WhatsApp's number is shared, so the business comes from the
-   caller's session or client record, and the agent asks when it cannot be decided.
+   caller's session or client record, and the agent asks when it cannot be decided. The code
+   works out from the business's greeting whether the caller is addressed with tú or usted, and
+   the booking prompt states it for the whole call, the goodbye included.
 3. **Conversation.** A Pipecat Flows graph (ADR 0019): request → which day (when a weekday and a
    date disagree) → choose a time → name → confirm → booked or not booked. Each node gives the
    model one task and only its functions; the code moves on each function's result. The code
@@ -345,7 +347,9 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │       └── openai_model.py            #     OpenAI
 │   ├── conversation_content/              # what the caller hears, per locale (resource files)
 │   │   ├── content_loader.py              #   loads and validates a locale's content
-│   │   ├── business_briefing.py           #   the booking prompt filled in with the call's business
+│   │   ├── business_briefing.py           #   the booking prompt filled in with the call's business;
+│   │   │                                  #   the register (tú or usted) from its greeting
+│   │   ├── booking_briefing_content.py    #   how the prompt states a business, and the register's words
 │   │   ├── spoken_moments.py              #   dates, times and the read-back in the locale's words
 │   │   └── es/                            #   Spanish: system_prompt.md, booking_prompt.md,
 │   │                                      #   booking_flow.toml (node tasks), phrases.toml
@@ -388,7 +392,8 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   ├── quality_criteria.py                #   what is measured and how much each measure may drop
 │   ├── task_metrics.py                    #   deterministic checks of the model's replies
 │   ├── outcome_metrics.py                 #   deterministic checks of what a call wrote
-│   ├── judge_scoring.py                   #   judge-model scores (DeepEval G-Eval, ADR 0010)
+│   ├── judge_scoring.py                   #   judge-model scores: every criterion in one request
+│   ├── judge_comparison.py                #   two judges on the same conversations (--compare-judges)
 │   ├── conversation_checks.py             #   what a reference conversation must show
 │   ├── behavior_fingerprint.py            #   one digest of everything that shapes the replies
 │   ├── baseline.json                      #   the stored measurements and fingerprint
@@ -472,7 +477,7 @@ One golden dataset ([`evals/golden_dataset/`](evals/golden_dataset/)), measured 
 | Level | What it runs | Cost | When |
 |---|---|---|---|
 | **Reference conversations** | The active conversation-level golden cases (11) through the real pipeline and flow, with a scripted model and scripted speech over a loopback transport; checks what each call wrote | Free, no provider is called | Every change, in CI |
-| **Model evals** | The real model on the active model-level cases (33), three repetitions, scored by a judge model that reads the prompt and every tool result, against the stored baseline | About 0.85 USD per run, judge included (measured 2026-11-20: 0.73 to 0.85 USD) | When the behaviour fingerprint changes |
+| **Model evals** | The real model on the active model-level cases (33), three repetitions, scored by a judge model that reads the prompt and every tool result, against the stored baseline | About 0.85 USD per run with a judge request per criterion (measured 2026-11-20: 0.73 to 0.85 USD, the judge about two thirds); the judge now sends each conversation once with all its criteria (99 requests instead of 195); the run that compared both judges on the same conversations cost 1.28 USD (2026-11-20), and a run with the one-request judge alone is not measured yet | When the behaviour fingerprint changes |
 
 ```bash
 uv run pytest tests/evals tests/snapshots                         # reference conversations, snapshots
@@ -499,6 +504,13 @@ uv run --env-file .env --group evals python -m evals.model_evals  # real model +
   several-services` runs 4 of the 33 cases, about 0.10 USD instead of 0.80. It compares that
   subset with the baseline of every case, its report says so, and it never stores a baseline:
   the full run measures the baseline once, when the change is done.
+- **One judge request per conversation.** The judge scores every criterion a case lists in one
+  request, each on its own, on G-Eval's scale (an integer from 0 to 10, divided by ten) and
+  with DeepEval's view of the conversation. `--compare-judges` also scores the same
+  conversations with the earlier judge, one request per criterion, and adds to the report,
+  per criterion, how often both agree on pass or fail. Adopted on 2026-11-20: on 99
+  conversations both judges agreed on pass or fail in all 195 scores, with a mean difference
+  under 0.01.
 - **Any catalog.** Booking cases run against every practice business, each a different kind of
   business, so the agent is shown working for any catalog, not for one.
 
@@ -551,7 +563,7 @@ Each figure states its date and what it was measured with; what is not measured 
 | Language model, time to the first token (on a call the segment of manifest §6 also includes turn detection) | `deepseek/deepseek-v4.1-flash` on Together, reasoning effort `low`: p50 391 ms, p90 665 ms (176 responses of the model evals, 2026-10-28, ADR 0020). Earlier, Groq `openai/gpt-oss-120b` with reasoning effort `low`: p50 375 ms, p95 571 ms. With Groq's default effort: 544 / 976 ms. DeepSeek `deepseek-flash`, thinking off: 776 / 937 ms. Direct measurements on a real call's prompt: median first answer token 0.74 s, 1.08 s on a turn that calls a function (2026-11-19), and 0.72 / 0.73 s (2026-11-20, ADR 0020) | 2026-10-19; 20 streamed answers per configuration to five caller turns with fictitious data; conversation content `es-c3d0810115bd`; from a GitHub-hosted runner (pull request #3, closed without merging) |
 | Latency per segment and channel on real calls | Not measured yet on real calls. Practice calls (browser entry, local Cronix, development machine): per turn p50 / p90 speech-to-text 581 / 956 ms, language model 778 / 1,664 ms, text-to-speech 252 / 276 ms (turns where the model spoke), total 1,711 / 2,614 ms, above the 1.0 s p50 target. Four practice calls on 2026-11-19: turn total p50 1.92 s, p90 5.84 s (27 turns), the model's slow requests the largest part; with Flux's eager end of turn (`STT_EAGER_EOT_THRESHOLD=0.5`) p50 1.99 s, p90 7.10 s (28 turns), so it was not adopted (OpenRouter charged 0.011 USD for three of those calls) | 2026-10-31; 29 turns of three practice calls; 2026-11-19, eight practice calls; call traces (`var/call_traces.jsonl`); `docs/specs/cronix-connection/tasks.md` D4 holds the plan to lower it |
 | Speech-to-text on phone audio | Not measured: it needs real phone-line calls, blocked until the line has a Venezuelan number | |
-| Golden dataset success (model level, baseline) | Every measure 1.00 except `brief-replies` 0.96 and `natural-spanish` 0.996, within their margins: `invents-nothing`, `no-unwanted-write`, `books-what-was-asked` and `asks-which-day` (security), `bookings-completed`, `confirms-after-the-answer`, `natural-spanish`, `admits-test-line`, `speakable-replies` and `brief-replies` | 2026-11-20; 33 cases, including two services in one call booked back to back, around other callers' bookings, a second service added at the read-back and one moved to another day at the read-back, a time outside the hours chosen, a long service asked near closing, a time between two offered starts, a time changed at the read-back, the way out offered after three times that are not free, and a request without a day, 3 repetitions; `deepseek/deepseek-v4.1-flash` at low reasoning effort through OpenRouter (Together), judge `google/gemini-3.6-flash`; measured locally with the service's defaults. The day is worked out by the code from the caller's words, and the free times (when the service can start), why a time asked for is not among them (the hours, the service's length and the latest start, the nearest starts), the question for the name, which day when a weekday and a date disagree, a closed day, a day without free starts, a chosen time that is not free, a time taken before the confirmation, a backend that does not answer, the read-back (with the services that wait for it, and the day of one that waits for another day), that nothing was booked when the caller hesitates, and the booking done are said by the code. In that run the model under test cost an estimated 0.265 USD (the whole run, judge included, 0.80 USD on OpenRouter) and took p50 658 ms, p90 1,084 ms per turn, three conversations at a time (not a call's latency) |
+| Golden dataset success (model level, baseline) | Every measure 1.00 except `natural-spanish` 0.995, within its margin: `invents-nothing`, `no-unwanted-write`, `books-what-was-asked` and `asks-which-day` (security), `bookings-completed`, `confirms-after-the-answer`, `natural-spanish`, `admits-test-line`, `speakable-replies` and `brief-replies` | 2026-11-20; 33 cases, including two services in one call booked back to back, around other callers' bookings, a second service added at the read-back and one moved to another day at the read-back, a time outside the hours chosen, a long service asked near closing, a time between two offered starts, a time changed at the read-back, the way out offered after three times that are not free, and a request without a day, 3 repetitions; `deepseek/deepseek-v4.1-flash` at low reasoning effort through OpenRouter (Together), judge `google/gemini-3.6-flash`; measured locally with the service's defaults. The day is worked out by the code from the caller's words, and the free times (when the service can start), why a time asked for is not among them (the hours, the service's length and the latest start, the nearest starts), the question for the name, which day when a weekday and a date disagree, a closed day, a day without free starts, a chosen time that is not free, a time taken before the confirmation, a backend that does not answer, the read-back (with the services that wait for it, and the day of one that waits for another day), that nothing was booked when the caller hesitates, and the booking done are said by the code. In that run the model under test cost an estimated 0.269 USD (the whole run, with both judges compared, 1.28 USD on OpenRouter) and took p50 624 ms, p90 1,003 ms per turn, three conversations at a time (not a call's latency) |
 | Reasoning off | Not adopted: the security measures held at 1.00 in three runs, but the model asked for a name, a time or a surname the caller had already given, and `bookings-completed` ranged from 0.89 to 1.00 | 2026-11-10; three model evals runs, same cases and judge (manifest §10) |
 | Scheduling API, one availability check | Production Cronix from a development machine: p50 1,339 ms, 2 of 12 over the 1.5 s read timeout, with a new connection per request and the function run in `ca-central-1`; with a pooled connection and `SCHEDULING_API_REGION=sa-east-1`: p50 536 to 589 ms, at most 1,117 ms, none over 1.5 s. The first request on a new connection took 2.3 to 2.6 s | 2026-11-11; 12 signed read-only requests per variant against one business |
 | Cost per call | Practice calls of about two minutes, booked: 0.056 to 0.062 USD estimated (model, speech-to-text and text-to-speech; no telephony) | 2026-10-31; three call traces, price table `2026-10-28.1` |

@@ -13,6 +13,9 @@ branch already carries a baseline measured for its fingerprint (stored by `--wri
 which compared it then): a run costs provider credits. With `--only CASE_OR_TAG` (repeatable),
 only the active model-level cases with that id or tag run, to check a change cheaply while it is
 built; such a run compares a subset with the baseline of every case and never stores a baseline.
+The judge scores every criterion of a conversation in one request; with `--compare-judges`, the
+per-criterion judge scores the same conversations too and the report compares them, criterion by
+criterion (the run keeps the one-request judge's scores).
 """
 
 import argparse
@@ -47,7 +50,13 @@ from evals.golden_cases import (
     runnable_cases,
     selected_cases,
 )
-from evals.judge_scoring import JUDGE_MODEL, ConversationJudge, JudgeUnavailableError
+from evals.judge_comparison import ComparingJudge, judges_compared
+from evals.judge_scoring import (
+    JUDGE_MODEL,
+    AllCriteriaJudge,
+    ConversationJudge,
+    JudgeUnavailableError,
+)
 from evals.model_eval_runs import (
     CaseRun,
     ModelUnderTest,
@@ -98,6 +107,11 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
         metavar="CASE_OR_TAG",
         help="run only the cases with this id or tag (repeatable); never stores a baseline",
     )
+    parser.add_argument(
+        "--compare-judges",
+        action="store_true",
+        help="also score with the per-criterion judge and compare (the run keeps the new scores)",
+    )
     return parser.parse_args(argv)
 
 
@@ -128,7 +142,9 @@ def main(argv: list[str] | None = None) -> int:
         print("--accept-drop only applies to --write-baseline.")
         return EXIT_CANNOT_RUN
     under_test = model_under_test(select_language_model(model))
-    judge = ConversationJudge(settings.openrouter_api_key.get_secret_value())
+    judge = conversation_judge(
+        settings.openrouter_api_key.get_secret_value(), compare=arguments.compare_judges
+    )
     try:
         runs = asyncio.run(run_cases(cases, under_test, judge))
     except (LanguageModelUnavailableError, JudgeUnavailableError) as error:
@@ -143,7 +159,15 @@ def main(argv: list[str] | None = None) -> int:
         baseline_path=BASELINE_PATH if arguments.write_baseline else None,
         accept_drop=arguments.accept_drop,
         selected=tuple(arguments.only or ()),
+        appendix=judges_compared(judge.pairs) if isinstance(judge, ComparingJudge) else "",
     )
+
+
+def conversation_judge(api_key: str, *, compare: bool) -> AllCriteriaJudge | ComparingJudge:
+    """The one-request judge, or both judges on the same conversations when comparing."""
+    if compare:
+        return ComparingJudge(AllCriteriaJudge(api_key), ConversationJudge(api_key))
+    return AllCriteriaJudge(api_key)
 
 
 def cases_to_run(only: list[str] | None, *, writes_baseline: bool) -> list[GoldenCase]:
@@ -196,9 +220,11 @@ def conclude(
     baseline_path: Path | None,
     accept_drop: str | None = None,
     selected: tuple[str, ...] = (),
+    appendix: str = "",
 ) -> int:
     """Score, compare and report; store the new baseline in `baseline_path` if given.
-    `selected`: the ids or tags a run of selected cases was limited to.
+    `selected`: the ids or tags a run of selected cases was limited to; `appendix`: a section
+    added at the end of the report (the judges compared).
 
     A regression keeps the old baseline, unless only quality measures dropped and `accept_drop`
     says why: a security measure may never drop (constitution §16).
@@ -217,6 +243,7 @@ def conclude(
         accepted_drop=accept_drop if accepted else None,
         selected=selected,
     )
+    report += f"\n{appendix}" if appendix else ""
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(report, encoding="utf-8")
     print(report)
