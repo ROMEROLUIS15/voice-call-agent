@@ -1,10 +1,11 @@
 """Factories of Deepgram's Flux speech-to-text and Aura-2 text-to-speech services."""
 
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Callable, Sequence
 
 from pipecat.frames.frames import Frame
 from pipecat.services.deepgram.flux.stt import DeepgramFluxSTTService
 from pipecat.services.deepgram.tts import DeepgramTTSService
+from pipecat.services.settings import STTSettings, TTSSettings
 from pipecat.services.stt_service import STTService
 from pipecat.services.tts_service import TTSService
 from pipecat.transcriptions.language import Language
@@ -13,11 +14,15 @@ from voice_call_agent.settings.sections import SpeechSettings
 from voice_call_agent.speech_pipeline.spoken_text import SPOKEN_TEXT_TRANSFORMS
 
 
-def flux_stt_factory(settings: SpeechSettings, language: Language) -> Callable[[], STTService]:
-    """Flux with built-in turn detection.
+def flux_stt_factory(
+    settings: SpeechSettings, languages: Sequence[Language]
+) -> Callable[[], STTService]:
+    """Flux with built-in turn detection, hinted with every language a call may be in.
 
     Non-English speech needs the multilingual model (`flux-general-multi`): `flux-general-en`
-    only understands English and rejects `language_hint`. `eot_threshold` is the confidence Flux
+    only understands English and rejects `language_hint`. Each final transcript carries the
+    language Flux detected; the call locks its own on the caller's first turn
+    (`flux_language_lock`). `eot_threshold` is the confidence Flux
     needs to end the caller's turn: Deepgram's default, 0.7, can end it on a short word followed by
     a pause, before the rest of the sentence. `eot_timeout_ms` is the silence after which Flux ends
     the turn anyway: its default, 5 s, left a caller who paused mid-sentence waiting over 6 s
@@ -35,7 +40,7 @@ def flux_stt_factory(settings: SpeechSettings, language: Language) -> Callable[[
             enable_eager_end_of_turn=settings.eager_eot_threshold is not None,
             settings=DeepgramFluxSTTService.Settings(
                 model=settings.stt_model,
-                language_hints=[language],
+                language_hints=list(languages),
                 eot_threshold=settings.eot_threshold,
                 eot_timeout_ms=settings.eot_timeout_ms,
                 eager_eot_threshold=settings.eager_eot_threshold,
@@ -43,6 +48,11 @@ def flux_stt_factory(settings: SpeechSettings, language: Language) -> Callable[[
         )
 
     return create
+
+
+def flux_language_lock(locale: str) -> STTSettings:
+    """Flux's settings once a call is locked to the caller's language: only it as a hint."""
+    return DeepgramFluxSTTService.Settings(language_hints=[Language(locale)])
 
 
 class CharacterReportingDeepgramTTSService(DeepgramTTSService):
@@ -72,3 +82,13 @@ def aura_tts_factory(settings: SpeechSettings) -> Callable[[], TTSService]:
         )
 
     return create
+
+
+def aura_voice_for(settings: SpeechSettings) -> Callable[[str], TTSSettings]:
+    """The Aura-2 voice of each locale, which sets the language it speaks."""
+    voices = {"es": settings.tts_voice, "en": settings.tts_voice_en}
+
+    def voice_for(locale: str) -> TTSSettings:
+        return DeepgramTTSService.Settings(voice=voices[locale])
+
+    return voice_for

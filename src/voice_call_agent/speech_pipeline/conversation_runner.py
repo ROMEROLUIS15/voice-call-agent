@@ -4,7 +4,7 @@ This module does not know which channel the call came from (INV-8): it receives 
 transport already built by `call_transports/`, the `CallSession` and that transport's audio format.
 """
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, date, datetime
 from typing import Protocol
 from zoneinfo import ZoneInfo
@@ -18,7 +18,10 @@ from pipecat.transports.base_transport import BaseTransport
 from pipecat.workers.runner import WorkerRunner
 
 from voice_call_agent.call_session.session import CallSession
-from voice_call_agent.conversation_content.content_loader import ConversationContent
+from voice_call_agent.conversation_content.content_loader import (
+    DEFAULT_LOCALE,
+    ConversationContent,
+)
 from voice_call_agent.observability.call_logging import bind_call_logger, log_call_started
 from voice_call_agent.observability.call_trace import ServiceVersions
 from voice_call_agent.observability.call_trace_recorder import CallTraceRecorder
@@ -39,6 +42,7 @@ from voice_call_agent.scheduling_backend.scheduling_models import CallOutcome
 from voice_call_agent.scheduling_backend.scheduling_port import SchedulingBackend
 from voice_call_agent.speech_pipeline.audio_format import AudioFormat
 from voice_call_agent.speech_pipeline.call_plan import CallPlan, plan_call
+from voice_call_agent.speech_pipeline.language_lock import LanguageLock, language_switch
 from voice_call_agent.speech_pipeline.pipeline_assembly import (
     AssembledPipeline,
     SpeechServiceFactories,
@@ -61,7 +65,8 @@ class PipecatConversationRunner:
         self,
         *,
         factories: SpeechServiceFactories,
-        content: ConversationContent,
+        contents: Mapping[str, ConversationContent],
+        default_locale: str = DEFAULT_LOCALE,
         services: ServiceVersions,
         prices: PriceTable,
         trace_sinks: Sequence[CallTraceSink],
@@ -69,9 +74,12 @@ class PipecatConversationRunner:
         transcript_sink: ConversationTranscriptSink | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
-        """`transcript_sink` keeps what was said in each call: development only (ADR 0017)."""
+        """`contents` holds each loaded locale's content: a call starts in `default_locale` and,
+        with more than one, locks the caller's language on their first turn.
+        `transcript_sink` keeps what was said in each call: development only (ADR 0017)."""
         self._factories = factories
-        self._content = content
+        self._contents = contents
+        self._default_locale = default_locale
         self._services = services
         self._prices = prices
         self._trace_sinks = trace_sinks
@@ -89,7 +97,8 @@ class PipecatConversationRunner:
         recorder = CallTraceRecorder(context, self._services, self._prices)
         plan = plan_call(
             session,
-            content=self._content,
+            contents=self._contents,
+            default_locale=self._default_locale,
             backend=self._backend,
             recorder=recorder,
             today_in=self._today_in,
@@ -124,8 +133,9 @@ class PipecatConversationRunner:
         plan: CallPlan,
         conversation: LLMContext,
     ) -> None:
+        lock = _language_lock(plan, self._factories, tuple(self._contents), recorder)
         assembled = await assemble_speech_pipeline(
-            transport, self._factories, plan.system_prompt, conversation
+            transport, self._factories, plan.system_prompt, conversation, language_lock=lock
         )
         worker = PipelineWorker(
             assembled.pipeline,
@@ -160,6 +170,27 @@ class PipecatConversationRunner:
                 else ErrorCode.SCHEDULING_BACKEND_REJECTED,
                 error=error,
             )
+
+
+def _language_lock(
+    plan: CallPlan,
+    factories: SpeechServiceFactories,
+    locales: Sequence[str],
+    recorder: CallTraceRecorder,
+) -> LanguageLock | None:
+    """The lock of a call that can move to the caller's language; `None` for one that cannot
+    (one locale loaded, or speech services without settings per locale)."""
+    tts_for, stt_for = factories.tts_settings_for, factories.stt_settings_for
+    if plan.instructions_in is None or tts_for is None or stt_for is None:
+        return None
+    switch = language_switch(
+        locale=plan.locale,
+        instructions_in=plan.instructions_in,
+        tts_settings_for=tts_for,
+        stt_settings_for=stt_for,
+        on_locked=recorder.record_locked_locale,
+    )
+    return LanguageLock(locale=plan.locale, supported=locales, switch=switch)
 
 
 class FlowNeedsALanguageModelError(TypeError):

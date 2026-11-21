@@ -1,23 +1,31 @@
 """A whole conversation with pass-through processors instead of providers."""
 
 import asyncio
+from dataclasses import replace
 from typing import cast
 
 import pytest
 from pipecat.audio.vad.silero import SileroVADAnalyzer
+from pipecat.frames.frames import TranscriptionFrame
 from pipecat.processors.filters.identity_filter import IdentityFilter
 from pipecat.processors.frame_processor import FrameProcessor
 from pipecat.services.ai_service import AIService
+from pipecat.services.settings import STTSettings, TTSSettings
 from pipecat.services.stt_service import STTService
 from pipecat.services.tts_service import TTSService
+from pipecat.transcriptions.language import Language
 
 from evals.conversation_harness.loopback_transport import LoopbackTransport
+from evals.conversation_harness.scripted_speech import ScriptedSpeechToText
 from tests.browser_peer import reported_error_codes
 from tests.call_trace_factory import SERVICES
 from tests.practice_catalogs import barbershop_phone_call, schedule
 from voice_call_agent.call_session.business_resolution import BusinessResolved
 from voice_call_agent.call_session.session_builders import build_twilio_session
-from voice_call_agent.conversation_content.content_loader import load_conversation_content
+from voice_call_agent.conversation_content.content_loader import (
+    ConversationContent,
+    load_conversation_content,
+)
 from voice_call_agent.observability.call_trace import CallTrace
 from voice_call_agent.observability.cost_estimation import load_price_table
 from voice_call_agent.scheduling_backend.scheduling_errors import (
@@ -60,7 +68,7 @@ async def test_conversation_ends_on_hang_up_and_publishes_its_trace() -> None:
     sink = RecordingTraceSink()
     runner = PipecatConversationRunner(
         factories=_pass_through_factories(),
-        content=load_conversation_content(),
+        contents={"es": load_conversation_content()},
         services=SERVICES,
         prices=load_price_table(),
         trace_sinks=[sink],
@@ -94,7 +102,7 @@ async def test_a_failure_closing_the_backend_call_is_reported() -> None:
 
     runner = PipecatConversationRunner(
         factories=_pass_through_factories(),
-        content=load_conversation_content(),
+        contents={"es": load_conversation_content()},
         services=SERVICES,
         prices=load_price_table(),
         trace_sinks=[],
@@ -113,7 +121,7 @@ async def test_a_booking_flow_needs_a_language_model_that_calls_functions() -> N
     assert isinstance(resolution, BusinessResolved)
     runner = PipecatConversationRunner(
         factories=_pass_through_factories(),  # A pass-through processor stands for the model.
-        content=load_conversation_content(),
+        contents={"es": load_conversation_content()},
         services=SERVICES,
         prices=load_price_table(),
         trace_sinks=[],
@@ -123,3 +131,59 @@ async def test_a_booking_flow_needs_a_language_model_that_calls_functions() -> N
     resolved = session.resolve_business(resolution.business_id, resolution.context)
     with pytest.raises(FlowNeedsALanguageModelError):
         await runner.run(LoopbackTransport(), resolved, audio)
+
+
+async def _a_call_whose_caller_speaks_english(
+    contents: dict[str, ConversationContent], asked: list[str]
+) -> CallTrace:
+    """A call without a business: the caller's first turn is in English; then they hang up."""
+    stt, sink = ScriptedSpeechToText(), RecordingTraceSink()
+
+    def voice_for(locale: str) -> TTSSettings:
+        asked.append(f"voice {locale}")
+        return TTSSettings(voice=f"voice-{locale}")
+
+    def hints_for(locale: str) -> STTSettings:
+        asked.append(f"hints {locale}")
+        return STTSettings(language=locale)
+
+    factories = replace(
+        _pass_through_factories(),
+        create_stt=lambda: stt,
+        tts_settings_for=voice_for,
+        stt_settings_for=hints_for,
+    )
+    runner = PipecatConversationRunner(
+        factories=factories,
+        contents=contents,
+        services=SERVICES,
+        prices=load_price_table(),
+        trace_sinks=[sink],
+    )
+    transport = LoopbackTransport()
+    session = build_twilio_session("CA-english", "+584120000000", "+13055550100")
+    audio = AudioFormat(input_sample_rate_hz=8000, output_sample_rate_hz=8000)
+    conversation = asyncio.create_task(runner.run(transport, session, audio))
+    await transport.wait_until_ready(timeout_s=10)
+    await transport.connect()
+    await stt.push_frame(TranscriptionFrame("Hi", "caller", "now", language=Language.EN_US))
+    await asyncio.sleep(0.2)  # The transcript crosses the pipeline.
+    await transport.hang_up()
+    await asyncio.wait_for(conversation, timeout=10)
+    [trace] = sink.records
+    return trace
+
+
+async def test_a_bilingual_call_locks_the_callers_language_on_their_first_turn() -> None:
+    asked: list[str] = []
+    both = {"es": load_conversation_content("es"), "en": load_conversation_content("en")}
+    trace = await _a_call_whose_caller_speaks_english(both, asked)
+    assert trace.locked_locale == "en"
+    assert asked == ["hints en", "voice en"]
+
+
+async def test_a_call_with_one_locale_keeps_it_whatever_the_caller_speaks() -> None:
+    asked: list[str] = []
+    trace = await _a_call_whose_caller_speaks_english({"es": load_conversation_content()}, asked)
+    assert trace.locked_locale is None
+    assert asked == []

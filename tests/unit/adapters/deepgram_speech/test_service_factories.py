@@ -15,6 +15,8 @@ from websockets.protocol import State
 
 from voice_call_agent.adapters.deepgram_speech.service_factories import (
     aura_tts_factory,
+    aura_voice_for,
+    flux_language_lock,
     flux_stt_factory,
 )
 from voice_call_agent.observability.pipeline_observers import UsageObserver
@@ -26,22 +28,24 @@ SETTINGS = SpeechSettings(
     eot_threshold=0.8,
     eot_timeout_ms=2500,
     tts_voice="aura-2-selena-es",
+    tts_voice_en="aura-2-helena-en",
 )
+BOTH = [Language.ES, Language.EN]
 ZERO_WIDTH_SPACE = chr(0x200B)
 
 
-def test_flux_uses_the_multilingual_model_with_the_language_hint() -> None:
-    stt = flux_stt_factory(SETTINGS, Language.ES)()
+def test_flux_uses_the_multilingual_model_hinted_with_every_supported_language() -> None:
+    stt = flux_stt_factory(SETTINGS, BOTH)()
     assert isinstance(stt, DeepgramFluxSTTService)
     stt_settings = cast(DeepgramFluxSTTSettings, stt._settings)
     assert stt_settings.model == "flux-general-multi"
-    assert stt_settings.language_hints == [Language.ES]
+    assert stt_settings.language_hints == [Language.ES, Language.EN]
     assert stt_settings.eot_threshold == 0.8
     assert stt_settings.eot_timeout_ms == 2500
 
 
 def test_flux_answers_no_predicted_end_of_turn_by_default() -> None:
-    stt = flux_stt_factory(SETTINGS, Language.ES)()
+    stt = flux_stt_factory(SETTINGS, BOTH)()
     assert isinstance(stt, DeepgramFluxSTTService)
     assert not stt.eager_end_of_turn_enabled
     assert cast(DeepgramFluxSTTSettings, stt._settings).eager_eot_threshold is None
@@ -51,7 +55,7 @@ def test_flux_answers_no_predicted_end_of_turn_by_default() -> None:
 
 def test_flux_answers_a_predicted_end_of_turn_above_the_configured_threshold() -> None:
     settings = SETTINGS.model_copy(update={"eager_eot_threshold": 0.5})
-    stt = flux_stt_factory(settings, Language.ES)()
+    stt = flux_stt_factory(settings, BOTH)()
     assert isinstance(stt, DeepgramFluxSTTService)
     assert stt.eager_end_of_turn_enabled
     assert cast(DeepgramFluxSTTSettings, stt._settings).eager_eot_threshold == 0.5
@@ -60,8 +64,20 @@ def test_flux_answers_a_predicted_end_of_turn_above_the_configured_threshold() -
 
 
 def test_each_call_gets_its_own_services() -> None:
-    create = flux_stt_factory(SETTINGS, Language.ES)
+    create = flux_stt_factory(SETTINGS, BOTH)
     assert create() is not create()
+
+
+def test_a_locked_call_hints_flux_with_only_the_callers_language() -> None:
+    locked = flux_language_lock("en")
+    assert isinstance(locked, DeepgramFluxSTTSettings)
+    assert locked.language_hints == [Language.EN]
+
+
+def test_each_locale_speaks_with_its_configured_voice() -> None:
+    voice_for = aura_voice_for(SETTINGS)
+    assert voice_for("en") == DeepgramTTSSettings(voice="aura-2-helena-en")
+    assert voice_for("es") == DeepgramTTSSettings(voice="aura-2-selena-es")
 
 
 def test_aura_uses_the_configured_voice() -> None:

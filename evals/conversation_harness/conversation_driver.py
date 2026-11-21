@@ -157,7 +157,8 @@ async def hold_conversation(
             create_tts=lambda: tts,
             create_vad=SileroVADAnalyzer,
         ),
-        content=content,
+        contents={content.locale: content},  # One locale: the case's language, not detected.
+        default_locale=content.locale,
         services=services,
         prices=load_price_table(),
         trace_sinks=[sink],

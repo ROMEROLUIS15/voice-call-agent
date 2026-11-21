@@ -31,6 +31,9 @@ class SpeechSettings(_Section):
     eot_timeout_ms: int
     """Silence after which the speech-to-text ends the turn whatever its confidence."""
     tts_voice: str
+    """The voice of the default locale (Spanish)."""
+    tts_voice_en: str
+    """The voice of a call locked to English."""
     eager_eot_threshold: float | None = None
     """Confidence of a predicted end of turn the model starts on; `None` waits for the end."""
 

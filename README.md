@@ -1,7 +1,7 @@
 # Voice Call Agent
 
 A real-time voice agent that answers a business's phone calls and books appointments by talking
-with the caller, in Spanish. It runs one cascaded speech engine (speech-to-text → language model →
+with the caller, in Spanish or English: the caller's first words pick the language. It runs one cascaded speech engine (speech-to-text → language model →
 text-to-speech) on [Pipecat](https://docs.pipecat.ai) and serves two call entries: a **phone line**
 (Twilio Media Streams) and **WhatsApp** (Cloud API Calling over WebRTC). Its first scheduling
 backend is Cronix, reached through a signed HTTP contract.
@@ -65,6 +65,8 @@ sequenceDiagram
     Entry->>Backend: resolve the business (POST /v1/calls/start)
     Backend-->>Agent: business, catalog, opening hours
     Agent->>Caller: business greeting
+    Caller->>Agent: first turn → Flux transcript with its language
+    Agent->>Agent: lock the call's language (prompt, task, voice, STT hints)
     loop each turn
         Caller->>Agent: speech → Flux transcript
         Agent->>Flow: the node's task and only its functions
@@ -87,7 +89,14 @@ sequenceDiagram
    caller's session or client record, and the agent asks when it cannot be decided. The code
    works out from the business's greeting whether the caller is addressed with tú or usted, and
    the booking prompt states it for the whole call, the goodbye included.
-3. **Conversation.** A Pipecat Flows graph (ADR 0019): request → which day (when a weekday and a
+3. **Language.** The greeting is said in Spanish. The language Flux detects in the caller's
+   first final transcript locks the call's language once (`speech_pipeline/language_lock.py`):
+   for English, the model's role, the current node's task and the voice (`TTS_VOICE_EN`) switch
+   before that transcript reaches the model, so the first reply is already in English, and every
+   node and line the code says afterwards comes from the English content. The speech-to-text,
+   hinted with Spanish and English until then, is locked to the caller's language. The trace
+   records the locked language; a transcript without one is `CALLER_LANGUAGE_NOT_DETECTED`.
+4. **Conversation.** A Pipecat Flows graph (ADR 0019): request → which day (when a weekday and a
    date disagree) → choose a time → name → confirm → booked or not booked. Each node gives the
    model one task and only its functions; the code moves on each function's result. The code
    works the day out from the caller's words, and only from words the caller said: a day field
@@ -95,7 +104,7 @@ sequenceDiagram
    fields passed, the code asks for the day. A
    turn the model writes for the caller into its own reply ("userEl martes") is cut before it
    is spoken.
-4. **Write.** The write guard validates the proposal against the backend's catalog and the
+5. **Write.** The write guard validates the proposal against the backend's catalog and the
    availability read at that moment. The booking runs only after a caller turn that followed the
    read-back, its facts heard whole: a "sí" said over them books nothing and the code reads them
    again; an answer during the question that follows counts. Once per intent (ADR 0011).
@@ -151,7 +160,7 @@ The full architecture, invariants (INV-1 to INV-8) and latency budget are in the
 
 | Service | Used for | Configured with | Needed for |
 |---|---|---|---|
-| **Deepgram** | Flux speech-to-text (`flux-general-multi`) and Aura-2 text-to-speech (`aura-2-selena-es`) | `DEEPGRAM_API_KEY`, `STT_*`, `TTS_VOICE` | Every call |
+| **Deepgram** | Flux speech-to-text (`flux-general-multi`) and Aura-2 text-to-speech (`aura-2-selena-es`, `aura-2-helena-en` for a call in English) | `DEEPGRAM_API_KEY`, `STT_*`, `TTS_VOICE`, `TTS_VOICE_EN` | Every call |
 | **OpenRouter** | The language model `deepseek/deepseek-v4.1-flash`, routed to Together and, when Together fails or sends nothing within `LLM_STALL_TIMEOUT_SECONDS`, to Venice (ADR 0020); also the judge of the model evals | `LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY` | Every call (default provider) |
 | Groq, Google, OpenAI | Alternative language model providers, used to measure candidates | `LLM_PROVIDER`, `LLM_MODEL` and the provider's key | Optional |
 | **Cronix** | Scheduling backend: business resolution, availability, booking, end of call ([contract](docs/specs/cronix-phone-api-contract.md)) | `SCHEDULING_BACKEND=api`, `SCHEDULING_API_URL`, `SCHEDULING_API_SIGNING_SECRET`, `SCHEDULING_API_REGION` | Real bookings |
@@ -299,6 +308,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   └── call_supervisor.py             #   lifetime of the calls in progress
 │   ├── speech_pipeline/                   # the Pipecat pipeline, shared by every channel
 │   │   ├── pipeline_assembly.py           #   transport → STT → LLM → TTS → transport
+│   │   ├── language_lock.py               #   locks the call's language on the caller's first turn
 │   │   ├── conversation_runner.py         #   one call from greeting to hang-up, with its trace
 │   │   ├── call_plan.py                   #   what a call says and can do: prompt, greeting, booking flow
 │   │   ├── audio_format.py                #   the audio format each transport fixes
@@ -353,8 +363,8 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── spoken_moments.py              #   dates, times and the read-back in the locale's words
 │   │   ├── es/                            #   Spanish: system_prompt.md, booking_prompt.md,
 │   │   │                                  #   booking_flow.toml (node tasks), phrases.toml
-│   │   └── en/                            #   English, the same files (not used in calls yet:
-│   │                                      #   the per-call language lock comes next)
+│   │   └── en/                            #   English, the same files (a call locked to
+│   │                                      #   English by `speech_pipeline/language_lock.py`)
 │   ├── observability/                     # traces, latency, cost, errors and redaction
 │   │   ├── error_taxonomy.py              #   every failure's code, severity and kind
 │   │   ├── error_reporting.py             #   the single way to report an error
