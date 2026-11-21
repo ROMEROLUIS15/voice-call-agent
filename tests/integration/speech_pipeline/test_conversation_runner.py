@@ -27,6 +27,7 @@ from voice_call_agent.conversation_content.content_loader import (
     load_conversation_content,
 )
 from voice_call_agent.observability.call_trace import CallTrace
+from voice_call_agent.observability.conversation_transcript import ConversationTranscript
 from voice_call_agent.observability.cost_estimation import load_price_table
 from voice_call_agent.scheduling_backend.scheduling_errors import (
     SchedulingBackendUnavailableError,
@@ -133,8 +134,18 @@ async def test_a_booking_flow_needs_a_language_model_that_calls_functions() -> N
         await runner.run(LoopbackTransport(), resolved, audio)
 
 
+class _RecordingTranscriptSink:
+    def __init__(self) -> None:
+        self.transcripts: list[ConversationTranscript] = []
+
+    async def write(self, transcript: ConversationTranscript) -> None:
+        self.transcripts.append(transcript)
+
+
 async def _a_call_whose_caller_speaks_english(
-    contents: dict[str, ConversationContent], asked: list[str]
+    contents: dict[str, ConversationContent],
+    asked: list[str],
+    transcripts: _RecordingTranscriptSink | None = None,
 ) -> CallTrace:
     """A call without a business: the caller's first turn is in English; then they hang up."""
     stt, sink = ScriptedSpeechToText(), RecordingTraceSink()
@@ -159,6 +170,7 @@ async def _a_call_whose_caller_speaks_english(
         services=SERVICES,
         prices=load_price_table(),
         trace_sinks=[sink],
+        transcript_sink=transcripts,
     )
     transport = LoopbackTransport()
     session = build_twilio_session("CA-english", "+584120000000", "+13055550100")
@@ -180,6 +192,15 @@ async def test_a_bilingual_call_locks_the_callers_language_on_their_first_turn()
     trace = await _a_call_whose_caller_speaks_english(both, asked)
     assert trace.locked_locale == "en"
     assert asked == ["hints en", "voice en"]
+
+
+async def test_the_transcript_shows_the_prompt_the_call_ended_with() -> None:
+    """A developer reads what the model was last told: the prompt in the caller's language."""
+    both = {"es": load_conversation_content("es"), "en": load_conversation_content("en")}
+    transcripts = _RecordingTranscriptSink()
+    await _a_call_whose_caller_speaks_english(both, [], transcripts)
+    [transcript] = transcripts.transcripts
+    assert transcript.system_prompt == both["en"].system_prompt
 
 
 async def test_a_call_with_one_locale_keeps_it_whatever_the_caller_speaks() -> None:

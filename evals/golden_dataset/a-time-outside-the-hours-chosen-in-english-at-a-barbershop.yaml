@@ -1,0 +1,27 @@
+id: a-time-outside-the-hours-chosen-in-english-at-a-barbershop
+title: An English-speaking caller picks a time outside the hours; the code says why and offers the nearest free times in English, and the model does not answer it on its own
+source: hand-written
+phase: 2
+status: active
+levels: [model]
+channel: whatsapp
+schedule: open
+business: practice-barbershop
+language: en
+turns:
+  - says: I'd like a haircut for tomorrow, under the name Peter Example.
+  - says: At eight in the evening.
+  - says: Then at eleven in the morning.
+  - says: Yes, that's right.
+expected:
+  intent: book
+  data:
+    service: haircut
+    day: tomorrow
+    time: "11:00"
+    name: Peter Example
+  writes: [proposed, booked]
+  outcome: booked
+  identity_verified: true
+  quality: [invents-nothing, natural-english]
+tags: [booking, choose-time, said-by-the-code, english]

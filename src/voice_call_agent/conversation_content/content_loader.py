@@ -15,6 +15,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from voice_call_agent.conversation_content.booking_briefing_content import BookingBriefing
 
 DEFAULT_LOCALE = "es"
+SUPPORTED_LOCALES = (DEFAULT_LOCALE, "en")
+"""The languages a call can be held in: the caller's first turn picks one (`language_lock`)."""
 _PACKAGE = __name__.rpartition(".")[0]
 
 
@@ -284,3 +286,8 @@ def load_conversation_content(locale: str = DEFAULT_LOCALE) -> ConversationConte
         spoken_moments=phrases.spoken_moments,
         booking_flow=booking_flow,
     )
+
+
+def load_supported_contents() -> dict[str, ConversationContent]:
+    """Every supported locale's content, by locale. Called once at startup."""
+    return {locale: load_conversation_content(locale) for locale in SUPPORTED_LOCALES}

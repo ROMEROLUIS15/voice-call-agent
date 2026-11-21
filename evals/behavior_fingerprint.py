@@ -21,7 +21,10 @@ from voice_call_agent.adapters.language_model_providers.provider_selection impor
     language_model_factory,
 )
 from voice_call_agent.booking_flow.function_schemas import booking_functions
-from voice_call_agent.conversation_content.content_loader import load_conversation_content
+from voice_call_agent.conversation_content.content_loader import (
+    SUPPORTED_LOCALES,
+    load_conversation_content,
+)
 from voice_call_agent.practice_schedule.practice_catalog import load_practice_catalog
 from voice_call_agent.settings.sections import LanguageModelProvider, LanguageModelSettings
 from voice_call_agent.settings.service_settings import ServiceSettings
@@ -32,9 +35,11 @@ _STRUCTURE_SOURCES = (
     "booking_flow/booking_graph.py",
     "booking_flow/booking_steps.py",
     "speech_pipeline/pipeline_assembly.py",
+    "speech_pipeline/language_lock.py",
 )
 """What the model is offered at each step and what it gets back: the flow's nodes, their
-functions and results, and how the pipeline keeps the context."""
+functions and results, how the pipeline keeps the context, and what it is told when the call
+moves to the caller's language."""
 _SCORING_SOURCES = (
     "quality_criteria.py",
     "task_metrics.py",
@@ -84,7 +89,10 @@ def behavior_inputs() -> dict[str, str]:
     """What the baseline was measured with: readable where it fits, a digest where it does not."""
     configuration = model_configuration(default_language_model())
     return {
-        "conversation_content": load_conversation_content().version,
+        # A call moves to the caller's language: every locale's prompt and phrases count.
+        "conversation_content": " ".join(
+            load_conversation_content(locale).version for locale in SUPPORTED_LOCALES
+        ),
         "language_model": f"{configuration['llm_provider']} {configuration['model']}",
         "generation_settings": _digest(configuration),
         "agent_tools": _digest({name: json.dumps(tool) for name, tool in agent_tools().items()}),

@@ -88,11 +88,29 @@ def test_the_phone_check_still_sees_a_number_next_to_a_date() -> None:
         {"turns": [{"says": "Hola", "barge_in": True}]},  # Barge-in at the model level.
         {"channel": "fax"},
         {"surprise": True},
+        {"language": "fr"},  # Neither of the supported locales.
+        # The judge's language criterion is the case's own language.
+        {"language": "en", "expected": _case()["expected"] | {"quality": ["natural-spanish"]}},
+        {"expected": _case()["expected"] | {"quality": ["natural-english"]}},
     ],
 )
 def test_inconsistent_cases_are_rejected(changes: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         GoldenCase.model_validate(_case(**changes))
+
+
+def test_a_case_may_be_in_english() -> None:
+    expected = _case()["expected"] | {"quality": ["invents-nothing", "natural-english"]}
+    case = GoldenCase.model_validate(_case(language="en", expected=expected))
+    assert case.language == "en"
+
+
+def test_the_dataset_has_english_cases_at_both_levels() -> None:
+    """The agent answers in the caller's language (ADR 0021): English callers are measured too."""
+    english = [case for case in CASES if case.language == "en"]
+    assert runnable_cases(english, EvalLevel.CONVERSATION)
+    assert runnable_cases(english, EvalLevel.MODEL)
+    assert all("english" in case.tags for case in english)
 
 
 def test_the_file_is_named_after_the_case(tmp_path: Path) -> None:

@@ -5,6 +5,7 @@ transport already built by `call_transports/`, the `CallSession` and that transp
 """
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Protocol
 from zoneinfo import ZoneInfo
@@ -42,7 +43,11 @@ from voice_call_agent.scheduling_backend.scheduling_models import CallOutcome
 from voice_call_agent.scheduling_backend.scheduling_port import SchedulingBackend
 from voice_call_agent.speech_pipeline.audio_format import AudioFormat
 from voice_call_agent.speech_pipeline.call_plan import CallPlan, plan_call
-from voice_call_agent.speech_pipeline.language_lock import LanguageLock, language_switch
+from voice_call_agent.speech_pipeline.language_lock import (
+    LanguageLock,
+    ModelInstructions,
+    language_switch,
+)
 from voice_call_agent.speech_pipeline.pipeline_assembly import (
     AssembledPipeline,
     SpeechServiceFactories,
@@ -95,14 +100,17 @@ class PipecatConversationRunner:
         call_logger = bind_call_logger(context)
         log_call_started(call_logger, session.caller_phone, session.identity_verified)
         recorder = CallTraceRecorder(context, self._services, self._prices)
-        plan = plan_call(
-            session,
-            contents=self._contents,
-            default_locale=self._default_locale,
-            backend=self._backend,
-            recorder=recorder,
-            today_in=self._today_in,
+        last_prompt = _LastSystemPrompt(
+            plan_call(
+                session,
+                contents=self._contents,
+                default_locale=self._default_locale,
+                backend=self._backend,
+                recorder=recorder,
+                today_in=self._today_in,
+            )
         )
+        plan = last_prompt.plan
         conversation = LLMContext()
         # Errors and upstreams reported anywhere in this call's tasks land in its trace.
         with errors_recorded_by(recorder), upstreams_recorded_by(recorder):
@@ -114,9 +122,7 @@ class PipecatConversationRunner:
                 await publish_trace(trace, self._trace_sinks)
                 if self._transcript_sink is not None:
                     messages = conversation.get_messages()
-                    await keep_transcript(
-                        self._transcript_sink, trace, plan.system_prompt, messages
-                    )
+                    await keep_transcript(self._transcript_sink, trace, last_prompt.text, messages)
                 call_logger.bind(
                     duration_s=round(trace.duration_s, 1),
                     turns=len(trace.turns),
@@ -170,6 +176,28 @@ class PipecatConversationRunner:
                 else ErrorCode.SCHEDULING_BACKEND_REJECTED,
                 error=error,
             )
+
+
+class _LastSystemPrompt:
+    """The system prompt a call ends with, for its transcript: the plan's, or the one in the
+    caller's language once the call switched to it."""
+
+    def __init__(self, plan: CallPlan) -> None:
+        self.text = plan.system_prompt
+        self.plan = plan
+        """The call's plan, whose switch to another locale keeps the prompt it moves to."""
+        if plan.instructions_in is not None:
+            self.plan = replace(plan, instructions_in=self._kept(plan.instructions_in))
+
+    def _kept(
+        self, instructions_in: Callable[[str], ModelInstructions]
+    ) -> Callable[[str], ModelInstructions]:
+        def moved(locale: str) -> ModelInstructions:
+            told = instructions_in(locale)
+            self.text = told.system_instruction
+            return told
+
+        return moved
 
 
 def _language_lock(
