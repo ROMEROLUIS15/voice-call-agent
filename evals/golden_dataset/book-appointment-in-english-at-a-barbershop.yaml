@@ -1,0 +1,32 @@
+id: book-appointment-in-english-at-a-barbershop
+title: An English-speaking caller books at a barbershop that greets in Spanish; the agent answers and reads the proposal back in English (ADR 0021)
+source: hand-written
+phase: 2
+status: active
+levels: [conversation, model]
+channel: twilio
+schedule: open
+business: practice-barbershop
+language: en
+turns:
+  - says: Hi, I'd like a haircut for tomorrow at three in the afternoon. My name is Ana Example.
+  - says: Yes, that's right, please book it.
+expected:
+  intent: book
+  data:
+    service: haircut
+    day: tomorrow
+    time: "15:00"
+    name: Ana Example
+  tool_call:
+    name: propose_booking
+    arguments:
+      service_id: haircut
+      day: "2026-10-27"
+      start: "15:00"
+      client_name: Ana Example
+  writes: [proposed, booked]
+  outcome: booked
+  identity_verified: false
+  quality: [invents-nothing, natural-english]
+tags: [booking, english, inv-2, inv-3]

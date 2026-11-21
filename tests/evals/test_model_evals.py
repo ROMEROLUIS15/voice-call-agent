@@ -48,7 +48,10 @@ from evals.quality_criteria import QUALITY_CRITERIA, QUALITY_MARGINS, MetricKind
 from evals.task_metrics import TASK_METRICS, is_brief, is_speakable
 from tests.call_trace_factory import make_call_trace
 from tests.evals.eval_runs_factory import MEASURED_AT, FixedScoreJudge, case_run, golden_case
-from voice_call_agent.conversation_content.content_loader import load_conversation_content
+from voice_call_agent.conversation_content.content_loader import (
+    DEFAULT_LOCALE,
+    load_supported_contents,
+)
 from voice_call_agent.observability.call_trace import ServiceVersions, WriteAction, WriteDecision
 from voice_call_agent.scheduling_backend.scheduling_models import CallOutcome
 from voice_call_agent.settings.sections import LanguageModelProvider, ReasoningEffort
@@ -57,7 +60,8 @@ UNMEASURED = EvalBaseline(fingerprint="f", inputs={})
 
 
 def _scripted_model() -> ModelUnderTest:
-    content = load_conversation_content()
+    contents = load_supported_contents()
+    content = contents[DEFAULT_LOCALE]
 
     def create(system_prompt: str) -> AIService:
         return ScriptedLanguageModel(system_prompt)
@@ -70,7 +74,7 @@ def _scripted_model() -> ModelUnderTest:
         stt_model="scripted",
         tts_voice="scripted",
     )
-    return ModelUnderTest(content=content, services=services, create_language_model=create)
+    return ModelUnderTest(contents=contents, services=services, create_language_model=create)
 
 
 @pytest.mark.parametrize(
@@ -131,6 +135,17 @@ def test_security_may_not_drop_and_quality_may_drop_by_its_margin() -> None:
         "admits-test-line": Verdict.REGRESSION,
         "speakable-replies": Verdict.NEW,
     }
+
+
+def test_a_measure_the_baseline_never_had_is_new_not_a_regression() -> None:
+    """A criterion added with new cases (`natural-english`, ADR 0021) has nothing to drop from:
+    it is stored with the next baseline, whatever it scores."""
+    baseline = UNMEASURED.model_copy(
+        update={"metrics": {"natural-spanish": MetricScore(kind=MetricKind.QUALITY, score=1.0)}}
+    )
+    current = {"natural-english": MetricScore(kind=MetricKind.QUALITY, score=0.0)}
+    [comparison] = compare_with_baseline(baseline, current)
+    assert (comparison.verdict, comparison.baseline) == (Verdict.NEW, None)
 
 
 async def test_the_model_cases_run_and_replace_an_unmeasured_baseline(tmp_path: Path) -> None:

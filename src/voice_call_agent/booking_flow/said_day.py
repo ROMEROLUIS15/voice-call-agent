@@ -46,7 +46,9 @@ def _said(
     briefing = content.booking_briefing
     if field == "day_number" and call.day_number is not None:
         number = call.day_number
-        words = [str(number), content.spoken_moments.numbers[number]]
+        moments = content.spoken_moments
+        words = [str(number), moments.numbers[number], moments.day_numbers[number]]
+        words += [f"{number}{suffix}" for suffix in moments.ordinal_suffixes]
         words += [briefing.first_of_month] if number == 1 else []
     elif field == "relative_day" and call.relative_day is not None:
         phrases = briefing.relative_days.get(call.relative_day.strip().casefold())

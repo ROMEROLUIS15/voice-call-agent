@@ -1,16 +1,18 @@
 """Speech-to-text and text-to-speech that stand in for the providers: no network, same frames.
 
 `ScriptedSpeechToText` delivers each caller turn the way Flux does (proposed turn start, final
-transcript, proposed turn stop) plus the local VAD frames the latency observer measures from.
+transcript with the language detected, proposed turn stop) plus the local VAD frames the latency
+observer measures from.
 `RecordingTextToSpeech` is a real Pipecat `TTSService`, so interruptions cut it exactly as they
 cut Aura-2.
 """
 
 import asyncio
 import time
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
 
+from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.frames.frames import (
     Frame,
     FunctionCallInProgressFrame,
@@ -28,13 +30,16 @@ from pipecat.frames.frames import (
     VADUserStoppedSpeakingFrame,
 )
 from pipecat.processors.frame_processor import FrameDirection
+from pipecat.services.ai_service import AIService
 from pipecat.services.settings import STTSettings, TTSSettings
 from pipecat.services.stt_service import STTService
 from pipecat.services.tts_service import TTSService
+from pipecat.transcriptions.language import Language
 from pipecat.turns.user_turn_strategies import ExternalUserTurnStrategies
 from pipecat.utils.time import time_now_iso8601
 
 from evals.conversation_harness.scripted_settings import complete_settings
+from voice_call_agent.speech_pipeline.pipeline_assembly import SpeechServiceFactories
 
 CALLER_ID = "caller"
 CALLER_MS_PER_WORD = 20
@@ -45,10 +50,12 @@ _BYTES_PER_SAMPLE = 2
 
 
 class ScriptedSpeechToText(STTService):
-    """Transcribes nothing: the conversation driver says what the caller said."""
+    """Transcribes nothing: the conversation driver says what the caller said, and in which
+    language, as Flux detects it on each final transcript."""
 
-    def __init__(self) -> None:
+    def __init__(self, language: Language | None = None) -> None:
         super().__init__(settings=complete_settings(STTSettings), ttfs_p99_latency=0.0)
+        self._language = language
 
     def service_metadata_frame(self) -> STTMetadataFrame:
         # Like Flux: the service decides the turn, the user aggregator only resolves it.
@@ -71,7 +78,9 @@ class ScriptedSpeechToText(STTService):
         await asyncio.sleep(CALLER_MS_PER_WORD * len(text.split()) / 1000)
         await self.broadcast_frame(VADUserStoppedSpeakingFrame)
         await self.push_frame(
-            TranscriptionFrame(text, CALLER_ID, time_now_iso8601(), finalized=True)
+            TranscriptionFrame(
+                text, CALLER_ID, time_now_iso8601(), language=self._language, finalized=True
+            )
         )
         await self.broadcast_frame(ProposedUserStoppedSpeakingFrame)
 
@@ -196,3 +205,20 @@ class RecordingTextToSpeech(TTSService):
             num_channels=1,
             context_id=context_id,
         )
+
+
+def scripted_factories(
+    stt: ScriptedSpeechToText,
+    tts: RecordingTextToSpeech,
+    create_language_model: Callable[[str], AIService],
+) -> SpeechServiceFactories:
+    """The call's services, with a voice and speech-to-text settings per locale: the call locks
+    the caller's language as it does with Flux and Aura-2 (ADR 0021)."""
+    return SpeechServiceFactories(
+        create_stt=lambda: stt,
+        create_language_model=create_language_model,
+        create_tts=lambda: tts,
+        create_vad=SileroVADAnalyzer,
+        tts_settings_for=lambda locale: TTSSettings(voice=f"scripted-{locale}"),
+        stt_settings_for=lambda locale: STTSettings(language=Language(locale)),
+    )

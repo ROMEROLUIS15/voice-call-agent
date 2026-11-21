@@ -24,7 +24,10 @@ from pipecat.services.settings import LLMSettings
 from evals.conversation_harness.schedule_conditions import HARNESS_NOW
 from evals.conversation_harness.scripted_settings import complete_settings
 from evals.golden_cases import ExpectedToolCall
-from voice_call_agent.conversation_content.content_loader import load_conversation_content
+from voice_call_agent.conversation_content.content_loader import (
+    DEFAULT_LOCALE,
+    load_conversation_content,
+)
 
 SCRIPTED_REPLY = "Te escucho."
 
@@ -38,6 +41,7 @@ class ScriptedLanguageModel(LLMService):
         write: ExpectedToolCall | None = None,
         says_before_calls: str | None = None,
         answers_after_s: float = 0.0,
+        locale: str = DEFAULT_LOCALE,
     ) -> None:
         super().__init__(settings=complete_settings(LLMSettings, system_instruction=system_prompt))
         self.system_prompt = system_prompt
@@ -48,6 +52,8 @@ class ScriptedLanguageModel(LLMService):
         ("Perfecto, reviso el miércoles."): the response ends before the call runs."""
         self._answers_after_s = answers_after_s
         """How long each answer takes, as a provider's does; the harness must wait for it."""
+        self._locale = locale
+        """The caller's language: the names of the day it passes are the caller's words."""
 
     async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:
         await super().process_frame(frame, direction)
@@ -97,7 +103,7 @@ class ScriptedLanguageModel(LLMService):
             arguments = {key: write[key] for key in ("service_id", "start", "client_name")}
             # Every name of the day (today or tomorrow, its weekday, its number and month): the
             # code keeps those the caller said and works the date out from them.
-            arguments |= _names_of(date.fromisoformat(write["day"]))
+            arguments |= _names_of(date.fromisoformat(write["day"]), self._locale)
             return _call("check_availability", arguments, context)
         if "propose_booking" in offered:
             return _call("propose_booking", {"client_name": write["client_name"]}, context)
@@ -106,8 +112,8 @@ class ScriptedLanguageModel(LLMService):
         return None
 
 
-def _names_of(day: date) -> dict[str, str]:
-    briefing = load_conversation_content().booking_briefing
+def _names_of(day: date, locale: str) -> dict[str, str]:
+    briefing = load_conversation_content(locale).booking_briefing
     names = {
         "weekday": briefing.weekdays[day.weekday()],
         "day_number": str(day.day),

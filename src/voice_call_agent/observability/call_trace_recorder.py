@@ -47,6 +47,7 @@ class CallTraceRecorder:
         self._writes: list[WriteDecision] = []
         self._backend_requests: list[BackendRequest] = []
         self._specs: dict[ErrorCode, ErrorSpec] = {}
+        self._locked_locale: str | None = None
         self._replies = SilentReplyObserver()
         self.observers: list[BaseObserver] = [
             self._latency.observer,
@@ -80,6 +81,10 @@ class CallTraceRecorder:
     def record_backend_request(self, request: BackendRequest) -> None:
         self._backend_requests.append(request)
 
+    def record_locked_locale(self, locale: str) -> None:
+        """The caller's language, locked on their first turn (`speech_pipeline.language_lock`)."""
+        self._locked_locale = locale
+
     def record_llm_upstream(self, upstream: str) -> None:
         self._upstreams[upstream] += 1
 
@@ -102,6 +107,7 @@ class CallTraceRecorder:
             started_at=self._started_at,
             duration_s=duration_s,
             services=self._services,
+            locked_locale=self._locked_locale,
             greeting_ms=self._latency.greeting_ms,
             turns=list(self._latency.turns),
             caller_turns=self._usage.caller_turns,

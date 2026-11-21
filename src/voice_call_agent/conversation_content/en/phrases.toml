@@ -1,0 +1,128 @@
+# Fixed phrases the agent speaks to the caller, in this locale.
+# The generic greeting is spoken when the call has no business; a business's own greeting comes
+# from the scheduling backend.
+
+greeting = "Hi, thanks for calling. How can I help you?"
+# A business's greeting when its backend gives only its name.
+business_greeting = "Hi, thanks for calling {business_name}. How can I help you?"
+
+# The code asks which day when the weekday the caller named does not match the date: the date
+# said, its real weekday, then both days to choose from.
+which_day = "{date} is a {weekday}. Is the appointment for {said_day} or for {weekday_day}?"
+# The code asks whose name the appointment goes under once a time is chosen.
+name_ask = "Whose name should the appointment be under?"
+# The code reads back the proposal it validated, before the caller's yes (ADR 0019).
+read_back = "To confirm: {service}, on {day}, at {time}, under the name {name}."
+# The same read-back while other services the caller asked for wait for this one: the caller
+# hears they are kept and does not ask for them again.
+read_back_then = "To confirm: {service}, on {day}, at {time}, under the name {name}. Then we go on with {next}."
+# A service in {next} that waits for another day than the proposal's: the caller hears the day
+# it was moved to.
+waiting_on_another_day = "{service}, on {day}"
+# The question after the read-back, spoken as a line of its own: a caller who answers during it
+# heard every fact, so it does not count as speaking over the read-back.
+read_back_question = "Is that right?"
+# Before reading the proposal back again, when the caller spoke over it: their answer was not to
+# the whole proposal, so nothing is booked until they answer after hearing all of it.
+read_back_again = "Sorry, let me repeat all of it."
+# The code says the booking is done once the backend confirmed it.
+booked = "All set, the appointment is booked for {day}, at {time}. Is there anything else I can help you with?"
+# The code says a booking is done and goes on with the next service the caller asked for.
+booked_next = "All set, the {service} appointment is booked for {day}, at {time}. Now, the {next} appointment."
+# The code says the results that keep the caller on the request, from the backend's answer: the
+# model does not improvise them in a second round.
+closed_day = "We are closed on {day}. What other day would work for the appointment?"
+no_free_starts = "There are no free times left on {day}. What other day would work for the appointment?"
+slot_taken = "That time was just taken. What other time or day would work for the appointment?"
+# When the model asked for a day the caller never said: the caller says it.
+day_not_said = "What day would the appointment be for?"
+# When the caller hesitates or says no to the read-back: nothing is held or booked, and the code
+# says so instead of the model.
+changing = "All right, the appointment is not booked yet. What should we change, or shall we leave it for another time?"
+# After three turns in a row that did not move the call forward: try again, or reach the business
+# directly; the call ends only after a goodbye.
+offer_way_out = "It seems I am not managing to book the appointment by phone. We can try once more, or you can also contact the business directly. What would you like to do?"
+# When the model said nothing: the caller is not left in silence.
+model_silent = "Sorry, I did not manage to answer. Could you say that again?"
+# The last line of a call the caller chose to end after the way out.
+goodbye = "Thank you for calling. Goodbye."
+# When the scheduling backend does not answer: nothing was booked (INV-5).
+backend_unavailable = "The schedule is not responding right now, so the appointment was not booked. It is best to call back later."
+
+# How the booking prompt states the business's date, hours and services (Monday first).
+[booking_briefing]
+weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+months = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+]
+# How a caller names today, tomorrow and the day after: a day the model passes is checked
+# against the caller's words.
+relative_days = { today = ["today", "this morning", "this afternoon", "this evening", "tonight", "right now"], tomorrow = ["tomorrow"], day_after_tomorrow = ["the day after tomorrow", "day after tomorrow"] }
+# How a caller names the first day of a month, besides its number.
+first_of_month = "first"
+today = "{weekday}, {month} {day}, {year} ({iso_date})"
+open_day = "{weekday} from {opens} to {closes}"
+closed_day = "{weekday} closed"
+service = "{name} [{id}]: {minutes} minutes"
+price = ", price {price} {currency}"
+no_price = ", price not published"
+# English has no tú or usted: no greeting words mark a register, and the prompt asks for the
+# same polite warmth in every call.
+register_words = {}
+address = { informal = "Speak to the caller warmly and politely throughout the call, the goodbye included.", formal = "Speak to the caller warmly and politely throughout the call, the goodbye included.", inferred = "Speak to the caller warmly and politely throughout the call, the goodbye included." }
+
+# The currency a business gives its prices in (ISO 4217), as it is said.
+[booking_briefing.currencies]
+USD = "dollars"
+VES = "bolívares"
+EUR = "euros"
+COP = "Colombian pesos"
+MXN = "Mexican pesos"
+
+# How dates and times are said aloud (the read-back, a day in a tool's result).
+[spoken_moments]
+# 0 to 59, for minutes and counts.
+numbers = [
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
+    "nineteen", "twenty", "twenty-one", "twenty-two", "twenty-three", "twenty-four", "twenty-five",
+    "twenty-six", "twenty-seven", "twenty-eight", "twenty-nine", "thirty", "thirty-one",
+    "thirty-two", "thirty-three", "thirty-four", "thirty-five", "thirty-six", "thirty-seven",
+    "thirty-eight", "thirty-nine", "forty", "forty-one", "forty-two", "forty-three", "forty-four",
+    "forty-five", "forty-six", "forty-seven", "forty-eight", "forty-nine", "fifty", "fifty-one",
+    "fifty-two", "fifty-three", "fifty-four", "fifty-five", "fifty-six", "fifty-seven",
+    "fifty-eight", "fifty-nine",
+]
+# The day of the month in a date, 1 to 31 (index 0 unused): English says it as an ordinal.
+day_numbers = [
+    "", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
+    "tenth", "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth",
+    "seventeenth", "eighteenth", "nineteenth", "twentieth", "twenty-first", "twenty-second",
+    "twenty-third", "twenty-fourth", "twenty-fifth", "twenty-sixth", "twenty-seventh",
+    "twenty-eighth", "twenty-ninth", "thirtieth", "thirty-first",
+]
+# Endings a caller writes after a day's number ("the 26th").
+ordinal_suffixes = ["st", "nd", "rd", "th"]
+day = "{weekday}, {month} {day}"
+date = "{month} {day}"
+# The hour on a 12-hour clock: index 0 is twelve.
+hours = [
+    "twelve", "one", "two", "three", "four", "five",
+    "six", "seven", "eight", "nine", "ten", "eleven",
+]
+on_the_hour = "{hour} {day_part}"
+past_the_hour = "{hour} {minutes} {day_part}"
+# Minutes 1 to 9 after the hour are said with "oh": "nine oh five".
+minute_names = { 1 = "oh one", 2 = "oh two", 3 = "oh three", 4 = "oh four", 5 = "oh five", 6 = "oh six", 7 = "oh seven", 8 = "oh eight", 9 = "oh nine" }
+duration_fractions = { 30 = "a half" }
+# The part of the day from each hour on (24-hour clock).
+day_parts = [
+    [0, "at night"], [5, "in the morning"], [12, "in the afternoon"], [18, "in the evening"],
+    [21, "at night"],
+]
+# A service's length, said aloud: "thirty minutes", "an hour and a half", "two hours".
+one_hour = "an hour"
+some_hours = "{hours} hours"
+some_minutes = "{minutes} minutes"
+hours_and_minutes = "{hours} and {minutes}"

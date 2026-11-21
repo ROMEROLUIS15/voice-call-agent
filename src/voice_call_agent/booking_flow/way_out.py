@@ -14,14 +14,14 @@ class WayOut:
     """The stalls of one call and the functions of its way out."""
 
     def __init__(self, content: ConversationContent) -> None:
-        self._content = content
+        self.content = content  # The graph swaps it once the caller's language is locked.
         self.stalls = StallCount()
 
     def tally(self, outcome: StepOutcome) -> StepOutcome:
         """The outcome, or the way out when it is the third stall in a row."""
         if not self.stalls.tally(outcome.result):
             return outcome
-        return StepOutcome(outcome.result, Step.OFFER_WAY_OUT, self._content.offer_way_out)
+        return StepOutcome(outcome.result, Step.OFFER_WAY_OUT, self.content.offer_way_out)
 
     def model_silent(self) -> bool:
         """The model said nothing: a stall; whether it reaches the limit."""

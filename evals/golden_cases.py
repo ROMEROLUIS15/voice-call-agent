@@ -12,7 +12,7 @@ from typing import Literal, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from evals.quality_criteria import QUALITY_CRITERIA
+from evals.quality_criteria import LANGUAGE_CRITERIA, QUALITY_CRITERIA
 from voice_call_agent.call_session.session import CallChannel
 from voice_call_agent.scheduling_backend.scheduling_models import CallOutcome
 
@@ -125,7 +125,9 @@ class GoldenCase(_Strict):
     business: str | None = None
     """The practice business the call reaches (`practice_businesses.toml`); needed with a
     schedule, so that each booking case says which kind of business it shows working."""
-    language: Literal["es"]
+    language: Literal["es", "en"]
+    """The caller's language: the call starts in Spanish, the business's greeting included, and
+    the caller's first turn locks the rest of the call to theirs (ADR 0021)."""
     turns: tuple[CallerTurn, ...]
     expected: Expectations
     tags: tuple[str, ...] = Field(min_length=1)
@@ -145,6 +147,9 @@ class GoldenCase(_Strict):
             raise ValueError("an active case's write is a propose_booking call")
         if unknown := set(self.expected.quality) - QUALITY_CRITERIA.keys():
             raise ValueError(f"unknown quality criteria: {sorted(unknown)}")
+        others = {c for locale, c in LANGUAGE_CRITERIA.items() if locale != self.language}
+        if wrong := others & set(self.expected.quality):
+            raise ValueError(f"a case in '{self.language}' is not judged by {sorted(wrong)}")
         if self.expected.quality and EvalLevel.MODEL not in self.levels:
             raise ValueError("quality criteria are judged at the model level only")
         if EvalLevel.MODEL in self.levels and any(turn.barge_in for turn in self.turns):

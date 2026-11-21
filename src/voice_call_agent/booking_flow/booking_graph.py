@@ -80,6 +80,20 @@ class BookingGraph:
         self._greeting = greeting
         self._on_read_back = on_read_back
         self._way_out = WayOut(content)
+        self._current = Step.REQUEST
+
+    def use_content(self, content: ConversationContent, role: str) -> None:
+        """Speak another locale from now on: every node built after this, and every line the
+        code says, comes from `content`; `role` is the booking prompt in that locale."""
+        self._content = content
+        self._role = role
+        self._steps.content = content
+        self._way_out.content = content
+
+    def current_task(self) -> str:
+        """The task of the node the call is on, in the graph's current content."""
+        [task] = self.node(self._current).get("task_messages", [])
+        return str(task["content"])
 
     async def model_replied(self, flow_manager: FlowManager, *, said_something: bool) -> None:
         """A response of the model ended: one that said nothing is a stall, which the code
@@ -102,6 +116,8 @@ class BookingGraph:
         return node
 
     def node(self, step: Step) -> NodeConfig:
+        """The node of `step`; the call moves to it (each node is built as the call enters it)."""
+        self._current = step
         builders: dict[Step, Callable[[], NodeConfig]] = {
             Step.REQUEST: self._request,
             Step.WHICH_DAY: self._which_day,

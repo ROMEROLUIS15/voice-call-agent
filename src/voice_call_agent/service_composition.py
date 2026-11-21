@@ -1,12 +1,17 @@
 """Composition root: the only place that picks concrete providers and adapters."""
 
+from collections.abc import Callable
+
 from pipecat.audio.vad.silero import SileroVADAnalyzer
+from pipecat.services.ai_service import AIService
 from pipecat.transcriptions.language import Language
 
 from voice_call_agent.adapters.cronix_scheduling_api.cronix_backend import CronixSchedulingBackend
 from voice_call_agent.adapters.cronix_scheduling_api.signed_api import SignedApi
 from voice_call_agent.adapters.deepgram_speech.service_factories import (
     aura_tts_factory,
+    aura_voice_for,
+    flux_language_lock,
     flux_stt_factory,
 )
 from voice_call_agent.adapters.language_model_providers.provider_selection import (
@@ -23,8 +28,10 @@ from voice_call_agent.call_transports.whatsapp_calling.call_acceptance import (
     WhatsAppCallAcceptor,
 )
 from voice_call_agent.conversation_content.content_loader import (
+    DEFAULT_LOCALE,
+    SUPPORTED_LOCALES,
     ConversationContent,
-    load_conversation_content,
+    load_supported_contents,
 )
 from voice_call_agent.http_hardening.request_rate_limit import build_rate_limiter
 from voice_call_agent.observability.call_trace import ServiceVersions
@@ -39,6 +46,7 @@ from voice_call_agent.practice_schedule.practice_catalog import (
 )
 from voice_call_agent.settings.sections import (
     SchedulingBackendKind,
+    SpeechSettings,
     TwilioMediaStreamsSettings,
     practice_lines,
 )
@@ -49,22 +57,18 @@ from voice_call_agent.speech_pipeline.pipeline_assembly import SpeechServiceFact
 
 def compose_service(settings: ServiceSettings) -> ServiceComponents:
     """Build every dependency of the service from its settings."""
-    content = load_conversation_content()
+    contents = load_supported_contents()
+    content = contents[DEFAULT_LOCALE]
     speech = settings.speech()
     language_model = select_language_model(settings.language_model())
-    factories = SpeechServiceFactories(
-        create_stt=flux_stt_factory(speech, Language(content.locale)),
-        create_language_model=language_model.create,
-        create_tts=aura_tts_factory(speech),
-        create_vad=SileroVADAnalyzer,
-    )
     trace_sinks: list[CallTraceSink] = [JsonlCallTraceSink(settings.call_trace_log().path)]
     trace_sinks.append(SentryCallTraceSink())  # A no-op unless error tracking is configured.
     practice_catalog = _practice_catalog(settings)
     schedule = _scheduling_backend(settings, content, practice_catalog)
     runner = PipecatConversationRunner(
-        factories=factories,
-        content=content,
+        factories=_speech_factories(speech, language_model.create),
+        contents=contents,
+        default_locale=DEFAULT_LOCALE,
         services=ServiceVersions(
             prompt_version=content.version,
             locale=content.locale,
@@ -95,6 +99,20 @@ def compose_service(settings: ServiceSettings) -> ServiceComponents:
         closed_on_shutdown=(schedule.close,)
         if isinstance(schedule, CronixSchedulingBackend)
         else (),
+    )
+
+
+def _speech_factories(
+    speech: SpeechSettings, create_language_model: Callable[[str], AIService]
+) -> SpeechServiceFactories:
+    """Flux hinted with every supported language, Aura-2 with a voice per locale."""
+    return SpeechServiceFactories(
+        create_stt=flux_stt_factory(speech, [Language(locale) for locale in SUPPORTED_LOCALES]),
+        create_language_model=create_language_model,
+        create_tts=aura_tts_factory(speech),
+        create_vad=SileroVADAnalyzer,
+        tts_settings_for=aura_voice_for(speech, SUPPORTED_LOCALES),
+        stt_settings_for=flux_language_lock,
     )
 
 
