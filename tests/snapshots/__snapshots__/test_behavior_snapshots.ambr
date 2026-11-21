@@ -779,6 +779,18 @@
             'title': 'Name',
             'type': 'string',
           }),
+          'name_en': dict({
+            'anyOf': list([
+              dict({
+                'type': 'string',
+              }),
+              dict({
+                'type': 'null',
+              }),
+            ]),
+            'default': None,
+            'title': 'Name En',
+          }),
           'price': dict({
             'anyOf': list([
               dict({
@@ -1101,6 +1113,18 @@
           'name': dict({
             'title': 'Name',
             'type': 'string',
+          }),
+          'name_en': dict({
+            'anyOf': list([
+              dict({
+                'type': 'string',
+              }),
+              dict({
+                'type': 'null',
+              }),
+            ]),
+            'default': None,
+            'title': 'Name En',
           }),
           'price': dict({
             'anyOf': list([
@@ -1630,6 +1654,18 @@
           'name': dict({
             'title': 'Name',
             'type': 'string',
+          }),
+          'name_en': dict({
+            'anyOf': list([
+              dict({
+                'type': 'string',
+              }),
+              dict({
+                'type': 'null',
+              }),
+            ]),
+            'default': None,
+            'title': 'Name En',
           }),
           'price': dict({
             'anyOf': list([

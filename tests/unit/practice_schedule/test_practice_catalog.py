@@ -27,6 +27,11 @@ def test_the_shipped_catalog_loads_with_its_default_business() -> None:
     assert default.weekly_hours.sun is None  # A day that is not listed is closed.
 
 
+def test_every_shipped_service_has_an_english_name() -> None:
+    services = [s for b in load_practice_catalog().businesses for s in b.services]
+    assert all(service.name_en and service.name_en != service.name for service in services)
+
+
 def test_a_dialed_number_picks_its_business_and_any_other_the_default() -> None:
     assert TWO_BUSINESSES.business_for_number("+582120000002").id == "spa"
     assert TWO_BUSINESSES.business_for_number("+580000000000").id == "barbershop"

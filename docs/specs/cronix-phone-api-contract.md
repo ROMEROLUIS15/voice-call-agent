@@ -58,12 +58,14 @@ Resolves the business and returns the call context. `call_sid` is the call's ide
   "success": true,
   "business": { "id": "uuid", "name": "Barbería Ana", "timezone": "America/Caracas",
                 "currency": "VES" },
-  "services": [ { "id": "uuid", "name": "Corte de cabello", "duration_min": 30, "price": 10 } ],
+  "services": [ { "id": "uuid", "name": "Corte de cabello", "name_en": "Haircut",
+                  "duration_min": 30, "price": 10 } ],
   "working_hours": { "mon": ["09:00", "18:00"], "sun": null },
   "known_client": null
 }
 ```
 *   `business.id` is for the agent's call trace only: no endpoint accepts it back.
+*   `name_en` is optional: the service's name in English, as the business entered it; `null` (or absent, from a Cronix before it) when it entered none. A call locked to English says it, and the original `name` otherwise; the `id` the agent sends back is the same in every language.
 *   `currency` is the ISO 4217 code the owner chose for the prices (USD when unset); the agent says prices in it and never in one it assumes.
 *   `working_hours` are the hours that apply: the owner's, or 09:00–18:00 every day when never set, as Cronix's resolver of free starts reads them.
 *   There is no greeting nor recording setting in Cronix: the agent greets with its own phrase and the business's name, and records nothing.

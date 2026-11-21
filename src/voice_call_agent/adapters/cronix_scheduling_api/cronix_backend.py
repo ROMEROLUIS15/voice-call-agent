@@ -146,6 +146,7 @@ def _service(service: JsonObject) -> ServiceOffering:
         name=service["name"],
         duration_min=int(service["duration_min"]),
         price=None if price is None else Decimal(str(price)),
+        name_en=service.get("name_en") or None,  # Absent from an older Cronix: no English name.
     )
 
 

@@ -1,8 +1,9 @@
 # Fictitious businesses of the practice schedule (development only). Never real data.
 # Names, the greeting and the services are in the callers' language, as a scheduling backend
-# would return them. They differ on purpose (kind of business, services, durations that are
-# not a multiple of the slot, a service without a price, closed days) so that the evals show
-# the agent working for any business, not for one catalog.
+# would return them; each service also has the English name a business may enter (`name_en`),
+# which an English call says. They differ on purpose (kind of business, services, durations
+# that are not a multiple of the slot, a service without a price, closed days) so that the
+# evals show the agent working for any business, not for one catalog.
 
 # Reached by a call whose dialed number no business lists (a browser practice call that dials
 # none, an evals conversation).
@@ -20,18 +21,21 @@ dialed_numbers = ["+12025550101"]
 [[businesses.services]]
 id = "haircut"
 name = "Corte de cabello"
+name_en = "Haircut"
 duration_min = 30
 price = "8.00"
 
 [[businesses.services]]
 id = "haircut-and-beard"
 name = "Corte y barba"
+name_en = "Haircut and beard"
 duration_min = 60
 price = "12.00"
 
 [[businesses.services]]
 id = "shave"
 name = "Afeitado"
+name_en = "Shave"
 duration_min = 30
 price = "6.00"
 
@@ -56,18 +60,21 @@ dialed_numbers = ["+12025550102"]
 [[businesses.services]]
 id = "dental-cleaning"
 name = "Limpieza dental"
+name_en = "Dental cleaning"
 duration_min = 45
 price = "25.00"
 
 [[businesses.services]]
 id = "first-assessment"
 name = "Consulta de evaluación"
+name_en = "Assessment visit"
 duration_min = 30
 # No price: the clinic gives it at the visit.
 
 [[businesses.services]]
 id = "teeth-whitening"
 name = "Blanqueamiento dental"
+name_en = "Teeth whitening"
 duration_min = 90
 price = "120.00"
 
@@ -88,18 +95,21 @@ dialed_numbers = ["+12025550103"]
 [[businesses.services]]
 id = "relaxing-massage"
 name = "Masaje relajante"
+name_en = "Relaxing massage"
 duration_min = 60
 price = "35.00"
 
 [[businesses.services]]
 id = "facial-cleansing"
 name = "Limpieza facial"
+name_en = "Facial"
 duration_min = 50
 price = "28.00"
 
 [[businesses.services]]
 id = "manicure"
 name = "Manicura"
+name_en = "Manicure"
 duration_min = 40
 price = "12.00"
 
