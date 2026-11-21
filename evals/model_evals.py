@@ -60,7 +60,10 @@ from voice_call_agent.adapters.language_model_providers.provider_selection impor
     LanguageModelChoice,
     select_language_model,
 )
-from voice_call_agent.conversation_content.content_loader import load_conversation_content
+from voice_call_agent.conversation_content.content_loader import (
+    DEFAULT_LOCALE,
+    load_supported_contents,
+)
 from voice_call_agent.observability.call_trace import ServiceVersions
 from voice_call_agent.settings.sections import LanguageModelSettings
 
@@ -173,9 +176,10 @@ def measured_for_this_behavior(baseline: EvalBaseline) -> bool:
 
 
 def model_under_test(choice: LanguageModelChoice) -> ModelUnderTest:
-    content = load_conversation_content()
+    contents = load_supported_contents()
+    content = contents[DEFAULT_LOCALE]
     return ModelUnderTest(
-        content=content,
+        contents=contents,
         services=ServiceVersions(
             prompt_version=content.version,
             locale=content.locale,

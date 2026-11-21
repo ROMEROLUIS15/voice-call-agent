@@ -1,0 +1,52 @@
+# The booking conversation as a Pipecat Flows graph (ADR 0019): the task of each step, sent to
+# the model as a developer message when the call reaches it. The role it keeps throughout is
+# booking_prompt.md. {placeholders} are filled in by the code.
+
+[tasks]
+request = """Your task now: find out which service the caller wants and for which day. Answer their questions about services, prices and hours with the information you have. Never work out a date: pass the day in the caller's own words, in the fields of check_availability, and the system works it out. Do not ask them to confirm or repeat anything they already said: at the end the system reads them the summary. As soon as you know the service and the day, call check_availability with everything they already said. If they ask for several services, call check_availability for each one, with the day and time they said for that service: if they name no other day for one, it is the same day and the system books it right after the previous one. A waiting service (queued) is booked after the one named in after: if after has no time yet, go on with it. Never say an appointment or a time is booked or held unless the system said so. If they would rather not book for now, say goodbye in a single sentence. If a result says that day is closed, has no free times or that the time is no longer free, tell them and ask for another day or another time."""
+
+which_day = """Your task now: the day. The caller named a weekday and a date that do not match, and the system just asked them whether the appointment is for {said_day} ({said_date}) or for {weekday_day} ({weekday_date}). Do not repeat the question: wait for their answer, and never choose for them. When they choose, call check_availability with that day and with what they already said: the service, and the time and the name if they said them; in weekday, day_number and month, only what they name in their answer."""
+
+choose_time = """Your task now: choosing the time. The system just told the caller which times are left. For {service_name} on {day} these start times are left: {free_times}. {requested}Do not repeat the times: wait for them to choose, and never choose for them. If they ask which other times there are, answer with these ranges. If they ask for a time that is not in them, call select_start with that time: the system tells them why not and which times are left. As soon as they choose a start time from these ranges, call select_start with it without announcing it; pass client_name if they already said the first and last name of the person the appointment is for. If they would rather have another day or another service, call check_availability."""
+
+name = """Your task now: the name. {service_name} is free on {day}, at {time}, and the system just asked the caller whose name the appointment is under. As soon as they say the first and last name of the person the appointment is for, call propose_booking with that name without announcing it. If the first or last name is missing, ask for it; if the appointment is for someone else, ask for that person's name. If they change the service, the day or the time, first call check_availability with the new details and, if they already said the first and last name, with that name too. Do not repeat the question or announce the proposal: the system reads it to them."""
+
+confirm = """Your task now: the confirmation. The system just read the caller the summary of the appointment and asked whether it is right. If they accept it unchanged, call confirm_booking: the appointment does not exist until the function answers, so never say it is booked or confirmed without that result. If they also ask for another service, call check_availability for that service with in_addition set to true: the system reads them the summary again with the other one waiting. If they change the day or the time of a waiting service, call check_availability for that service with the new details, without in_addition: it keeps waiting, this appointment does not change and the system reads them the summary again. If they change the time, the day or the service of this appointment, call check_availability with the new details and with what they already said, without in_addition: the system reads them the new summary. If they drop this appointment for a waiting service, call check_availability for that service with in_addition set to false. If they hesitate or say no without saying what changes, call change_request. Do not repeat the summary."""
+
+booked = """Your task now: the system just told the caller that the appointment is booked and asked whether they need anything else. Do not repeat the confirmation. If they want another appointment, call new_request; if not, say goodbye warmly in a single sentence."""
+
+not_booked = """The system just told the caller that the schedule is not responding and that the appointment was not booked. Do not repeat it: if they say anything else, say goodbye in one sentence. Never say there is a booked appointment."""
+
+offer_way_out = """Your task now: the way out. The system just told the caller that the appointment is not getting booked by phone, and offered to try once more or to contact the business directly. Do not repeat it: wait for their answer. If they want to try, call keep_trying. If they would rather not go on, call end_call without saying anything: the system says goodbye. Never say there is a booked appointment."""
+
+end = """The call ends: the system says goodbye. Do not say anything."""
+
+[choices]
+# The free times in the choose_time task: said aloud, then as the function takes them.
+free_time = "{spoken} ({clock})"
+free_range = "from {first} to {last} ({first_clock} to {last_clock})"
+interval = ", starting every {minutes} minutes"
+
+# Why the time the caller asked for is not offered.
+[choices.requested]
+outside_hours = "The time they asked for, {time}, is outside the hours: that day the business is open from {opens} to {closes}. "
+ends_after_closing = "The time they asked for, {time}, is within the hours, but the service takes {duration} minutes and would end after closing, at {closes}: the latest it can start is {latest}. "
+off_interval = "The time they asked for, {time}, is not one of the start times left. "
+does_not_fit = "The time they asked for, {time}, is free, but the service takes {duration} minutes and does not end before the next appointment. "
+taken = "The time they asked for, {time}, is already taken. "
+
+# What the code says to the caller on entering the choose_time step: why the time asked for is
+# not offered, then the free times, at most four, the closest to the time asked for.
+[choices.said]
+offer = "{reason}On {day} the appointment can start {times}. What time would you like?"
+free_time = "at {time}"
+free_range = "between {first} and {last}"
+last_joiner = " and "
+more = ", among others"
+
+[choices.said.reasons]
+outside_hours = "We are closed at {time}: that day the hours are from {opens} to {closes}. "
+ends_after_closing = "At {time} there is not enough time: the service takes {duration} and we are open until {closes}, so the latest it can start is {latest}. "
+off_interval = "I can't book it at {time}; the nearest times are {nearest}. "
+does_not_fit = "At {time} there is not enough time: the service takes {duration} and there is another appointment after it. "
+taken = "{time} is already taken. "

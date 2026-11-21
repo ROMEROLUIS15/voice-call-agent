@@ -169,3 +169,10 @@ def test_the_trace_keeps_each_backend_request() -> None:
     )
     recorder.record_backend_request(request)
     assert recorder.finish().backend_requests == [request]
+
+
+def test_trace_records_the_language_the_call_was_locked_to() -> None:
+    assert _recorder().finish().locked_locale is None  # Never locked: a call without a turn.
+    recorder = _recorder()
+    recorder.record_locked_locale("en")
+    assert recorder.finish().locked_locale == "en"

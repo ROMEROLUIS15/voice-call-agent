@@ -47,6 +47,7 @@ class DisconnectingLanguageModel(ScriptedLanguageModel):
 
 
 CONTENT = load_conversation_content()
+CONTENTS = {CONTENT.locale: CONTENT}
 SCRIPTED_SERVICES = ServiceVersions(
     prompt_version=CONTENT.version,
     locale=CONTENT.locale,
@@ -68,7 +69,7 @@ async def test_a_failed_model_is_not_measured_as_a_stalled_agent(
     with pytest.raises(LanguageModelUnavailableError, match="provider failed") as failure:
         await hold_conversation(
             golden_case("booking-request-on-the-test-line"),
-            content=CONTENT,
+            contents=CONTENTS,
             services=SCRIPTED_SERVICES,
             create_language_model=create_language_model,
         )
@@ -85,7 +86,7 @@ async def test_a_lost_connection_is_told_apart(monkeypatch: pytest.MonkeyPatch) 
     with pytest.raises(LanguageModelConnectionLostError, match="connection"):
         await hold_conversation(
             golden_case("booking-request-on-the-test-line"),
-            content=CONTENT,
+            contents=CONTENTS,
             services=SCRIPTED_SERVICES,
             create_language_model=create_language_model,
         )
@@ -103,7 +104,7 @@ async def test_a_conversation_whose_connection_dropped_is_held_once_more(
             return DisconnectingLanguageModel(system_prompt)
         return ScriptedLanguageModel(system_prompt)
 
-    model = ModelUnderTest(CONTENT, SCRIPTED_SERVICES, create_language_model)
+    model = ModelUnderTest(CONTENTS, SCRIPTED_SERVICES, create_language_model)
     case = golden_case("booking-request-on-the-test-line")
     [run] = await run_cases([case], model, FixedScoreJudge(1.0), repetitions=1)
     assert len(created) == 2
@@ -116,7 +117,7 @@ async def test_a_connection_lost_twice_stops_the_run(monkeypatch: pytest.MonkeyP
     def create_language_model(system_prompt: str) -> AIService:
         return DisconnectingLanguageModel(system_prompt)
 
-    model = ModelUnderTest(CONTENT, SCRIPTED_SERVICES, create_language_model)
+    model = ModelUnderTest(CONTENTS, SCRIPTED_SERVICES, create_language_model)
     case = golden_case("booking-request-on-the-test-line")
     with pytest.raises(LanguageModelConnectionLostError):
         await run_cases([case], model, FixedScoreJudge(1.0), repetitions=1)

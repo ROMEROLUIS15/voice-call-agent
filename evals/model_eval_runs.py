@@ -2,7 +2,7 @@
 
 import asyncio
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from statistics import mean
 from typing import Protocol
@@ -58,7 +58,8 @@ class CaseRun:
 
 @dataclass(frozen=True)
 class ModelUnderTest:
-    content: ConversationContent
+    contents: Mapping[str, ConversationContent]
+    """Every locale a call may move to, by locale."""
     services: ServiceVersions
     create_language_model: Callable[[str], AIService]
 
@@ -71,7 +72,7 @@ async def _hold_conversation(case: GoldenCase, model: ModelUnderTest) -> Convers
     async def hold() -> ConversationRecord:
         return await hold_conversation(
             case,
-            content=model.content,
+            contents=model.contents,
             services=model.services,
             create_language_model=model.create_language_model,
         )

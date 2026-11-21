@@ -30,6 +30,7 @@ class ErrorCode(StrEnum):
     LLM_STALLED = "LLM_STALLED"
     MODEL_LEAKED_TURN = "MODEL_LEAKED_TURN"
     TTS_EXCEPTION = "TTS_EXCEPTION"
+    CALLER_LANGUAGE_NOT_DETECTED = "CALLER_LANGUAGE_NOT_DETECTED"
     PIPELINE_EXCEPTION = "PIPELINE_EXCEPTION"
     CALL_TASK_FAILED = "CALL_TASK_FAILED"
     CALLS_CUT_AT_SHUTDOWN = "CALLS_CUT_AT_SHUTDOWN"
@@ -138,6 +139,10 @@ ERROR_CATALOG: dict[ErrorCode, ErrorSpec] = {
         _outcome(ErrorCode.IDENTITY_MISMATCH, "second factor did not match"),
         _outcome(
             ErrorCode.TOOL_ARGUMENTS_INVALID, "the model called a tool with invalid arguments"
+        ),
+        _outcome(
+            ErrorCode.CALLER_LANGUAGE_NOT_DETECTED,
+            "a final transcript came without a language; the call's language was kept",
         ),
         _outcome(ErrorCode.DAY_NOT_SAID, "the model asked for a day the caller never said"),
         _outcome(ErrorCode.WRITE_PROPOSAL_REFUSED, "a write proposal did not pass validation"),
