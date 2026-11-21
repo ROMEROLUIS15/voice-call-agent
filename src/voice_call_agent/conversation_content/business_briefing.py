@@ -1,11 +1,13 @@
 """The booking prompt of one call: the locale's template filled in with the call's business."""
 
+import re
 from datetime import date, time
 
-from voice_call_agent.conversation_content.content_loader import (
+from voice_call_agent.conversation_content.booking_briefing_content import (
     BookingBriefing,
-    ConversationContent,
+    Register,
 )
+from voice_call_agent.conversation_content.content_loader import ConversationContent
 from voice_call_agent.scheduling_backend.scheduling_models import (
     BusinessContext,
     OpeningHours,
@@ -16,19 +18,28 @@ _WEEKDAY_FIELDS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 
 def booking_prompt(content: ConversationContent, business: BusinessContext, today: date) -> str:
-    """The booking prompt with the business's name, today's date, its hours and its services.
+    """The booking prompt with the business's name, today's date, its hours and its services,
+    and the register the model keeps, worked out from the business's greeting.
 
     `today` is the date in the business's time zone, so "mañana" means the business's tomorrow.
     """
     briefing = content.booking_briefing
     return content.booking_prompt.format(
         business_name=business.name,
+        address=briefing.address.said(greeting_register(briefing, business.greeting)),
         today=_today(briefing, today),
         opening_hours="; ".join(_opening_hours(briefing, business)),
         services="\n".join(
             f"- {_service(briefing, service, business.currency)}" for service in business.services
         ),
     )
+
+
+def greeting_register(briefing: BookingBriefing, greeting: str) -> Register | None:
+    """The register the greeting addresses the caller in, when its words show exactly one."""
+    words = set(re.findall(r"\w+", greeting.lower()))
+    found = [kind for kind, marks in briefing.register_words.items() if words & set(marks)]
+    return found[0] if len(found) == 1 else None
 
 
 def _today(briefing: BookingBriefing, today: date) -> str:

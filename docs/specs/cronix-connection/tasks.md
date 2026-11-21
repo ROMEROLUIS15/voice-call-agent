@@ -339,13 +339,22 @@ What changes in Cronix is tracked here, not in Cronix's own specs, unless the ch
         interval. Golden case `a-time-between-two-starts-at-a-spa`, model evals.
   - [ ] A transfer to a person instead of "reach the business directly": needs the business's
         phone in `calls/start` (a contract change in Cronix) and a live phone line to try it.
-  - [ ] The model's own goodbye drifts from tú to usted (model evals, 2026-11-20: one of 99
+  - [x] The model's own goodbye drifts from tú to usted (model evals, 2026-11-20: one of 99
         conversations, the spa case with a caller who agrees before the proposal): the business
         greets with tú and, after the booking is done, the model's farewell addresses the
         caller with usted ("que disfrute su …"); the judge scored `natural-spanish` 0.70 for
         that run (0.996 overall). The code's phrases name neither tú nor usted; the model's free
         lines, the goodbye among them, must keep the greeting's register. Measure it in the
         model evals before and after the change.
+        The code now states the register from the greeting's words
+        (`business_briefing.greeting_register`). Model evals 2026-11-20: the same spa case says
+        goodbye in tú ("Que tengas un excelente día"), no reply in usted after a greeting in tú,
+        `natural-spanish` 0.995 (the one lower score is the item below).
+  - [ ] "Hoy en la tarde" is not taken as a day (model evals 2026-11-20, the closed-day case at
+        the spa, one of three repetitions): the model passed `relative_day` twice and both were
+        invalid, then the code answered `day_not_said` and asked which day, though the caller
+        had said today; the judge scored `natural-spanish` 0.60. The phrases for today list
+        "hoy" and "esta tarde" but not "hoy en la tarde".
 
 ## Plan from here (2026-10-31)
 
