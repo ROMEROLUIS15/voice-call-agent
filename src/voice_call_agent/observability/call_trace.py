@@ -115,6 +115,8 @@ class CallTrace(BaseModel):
     started_at: datetime
     duration_s: float
     services: ServiceVersions
+    locked_locale: str | None = None
+    """The caller's language the call was locked to on their first turn; `None` if never."""
     greeting_ms: float | None
     turns: list[TurnLatency]
     caller_turns: int

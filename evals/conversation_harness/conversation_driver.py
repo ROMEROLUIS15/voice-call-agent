@@ -1,26 +1,31 @@
 """Holds the conversation of one golden case through the real `PipecatConversationRunner`.
 
 Only the providers, the network and the scheduling backend are replaced: the pipeline, turn
-handling, interruptions, the agent's tools, the write guards, the call trace and its observers
-are the production ones. The caller waits for the agent to
-finish each reply before speaking, unless the turn barges in.
+handling, interruptions, the language lock, the agent's tools, the write guards, the call trace
+and its observers are the production ones. The call starts in the default locale and the case's
+language reaches the lock as the one the speech-to-text detected (ADR 0021). The caller waits for
+the agent to finish each reply before speaking, unless the turn barges in.
 """
 
 import asyncio
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
 
 import openai
-from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.frames.frames import ErrorFrame
 from pipecat.services.ai_service import AIService
+from pipecat.transcriptions.language import Language
 
 from evals.conversation_harness.call_transcript import SpokenTurn, call_transcript
 from evals.conversation_harness.loopback_transport import LoopbackTransport
 from evals.conversation_harness.schedule_conditions import harness_clock, schedule_for
-from evals.conversation_harness.scripted_speech import RecordingTextToSpeech, ScriptedSpeechToText
+from evals.conversation_harness.scripted_speech import (
+    RecordingTextToSpeech,
+    ScriptedSpeechToText,
+    scripted_factories,
+)
 from evals.golden_cases import GoldenCase
 from voice_call_agent.call_session.business_resolution import BusinessResolved
 from voice_call_agent.call_session.session import CallChannel, CallSession
@@ -35,16 +40,21 @@ from voice_call_agent.call_transports.pipecat_webrtc_transport import (
 from voice_call_agent.call_transports.twilio_media_streams.pipecat_websocket_transport import (
     TWILIO_AUDIO_FORMAT,
 )
-from voice_call_agent.conversation_content.content_loader import ConversationContent
+from voice_call_agent.conversation_content.content_loader import (
+    DEFAULT_LOCALE,
+    ConversationContent,
+)
 from voice_call_agent.observability.call_trace import CallTrace, ServiceVersions
-from voice_call_agent.observability.conversation_transcript import ConversationTranscriptSink
+from voice_call_agent.observability.conversation_transcript import (
+    ConversationTranscript,
+    ConversationTranscriptSink,
+)
 from voice_call_agent.observability.cost_estimation import load_price_table
 from voice_call_agent.observability.error_taxonomy import ErrorCode
 from voice_call_agent.practice_schedule.in_memory_schedule import InMemorySchedule
 from voice_call_agent.scheduling_backend.scheduling_models import BusinessContext
 from voice_call_agent.speech_pipeline.audio_format import AudioFormat
 from voice_call_agent.speech_pipeline.conversation_runner import PipecatConversationRunner
-from voice_call_agent.speech_pipeline.pipeline_assembly import SpeechServiceFactories
 
 # Fictitious numbers: the golden dataset never holds real personal data.
 CALLER_PHONE = "+584120000000"
@@ -89,8 +99,8 @@ class ConversationRecord:
     """The call in order: the agent's lines, with the tools called before each, and the
     caller's turns where the caller said them."""
     system_prompt: str
-    """What the model was told: the prompt of the business the call reached, or the one that
-    books nothing."""
+    """What the model was told when the call ended: the prompt of the business the call
+    reached, or the one that books nothing, in the language the call was locked to."""
     synthesized_ms: float
     played_ms: float
     business: BusinessContext | None
@@ -129,6 +139,20 @@ class _PromptKeepingModelFactory:
             self.connection_lost = True
 
 
+class _TranscriptKeepingSink:
+    """Keeps the call's transcript, which names the prompt the call ended with, and passes it
+    on to the case's own sink."""
+
+    def __init__(self, passed_to: ConversationTranscriptSink | None) -> None:
+        self._passed_to = passed_to
+        self.transcript: ConversationTranscript | None = None
+
+    async def write(self, transcript: ConversationTranscript) -> None:
+        self.transcript = transcript
+        if self._passed_to is not None:
+            await self._passed_to.write(transcript)
+
+
 class _RecordingTraceSink:
     def __init__(self) -> None:
         self.traces: list[CallTrace] = []
@@ -140,29 +164,28 @@ class _RecordingTraceSink:
 async def hold_conversation(
     case: GoldenCase,
     *,
-    content: ConversationContent,
+    contents: Mapping[str, ConversationContent],
     services: ServiceVersions,
     create_language_model: Callable[[str], AIService],
     transcript_sink: ConversationTranscriptSink | None = None,
 ) -> ConversationRecord:
-    """Call, say each of the caller's turns, wait for the last reply and hang up."""
-    stt, tts, transport = ScriptedSpeechToText(), RecordingTextToSpeech(), LoopbackTransport()
+    """Call, say each of the caller's turns, wait for the last reply and hang up. `contents`
+    holds every locale the call may move to; it starts in the default one."""
+    stt, tts = ScriptedSpeechToText(Language(case.language)), RecordingTextToSpeech()
+    transport = LoopbackTransport()
     sink = _RecordingTraceSink()
     schedule = schedule_for(case.schedule, case.business)
     model = _PromptKeepingModelFactory(create_language_model)
+    kept = _TranscriptKeepingSink(transcript_sink)
     runner = PipecatConversationRunner(
-        factories=SpeechServiceFactories(
-            create_stt=lambda: stt,
-            create_language_model=model.create,
-            create_tts=lambda: tts,
-            create_vad=SileroVADAnalyzer,
-        ),
-        content=content,
+        factories=scripted_factories(stt, tts, model.create),
+        contents=contents,
+        default_locale=DEFAULT_LOCALE,
         services=services,
         prices=load_price_table(),
         trace_sinks=[sink],
         scheduling_backend=schedule,
-        transcript_sink=transcript_sink,
+        transcript_sink=kept,
         clock=harness_clock,
     )
     session, audio_format = _session_of(case)
@@ -181,7 +204,7 @@ async def hold_conversation(
         agent_lines=tts.agent_lines,
         code_lines=tts.code_lines,
         turns=call_transcript(tts.agent_lines, tts.tool_calls, caller_turns),
-        system_prompt=model.system_prompt,
+        system_prompt=kept.transcript.system_prompt if kept.transcript else model.system_prompt,
         synthesized_ms=tts.synthesized_ms,
         played_ms=transport.output().played_ms,
         business=session.business_context,

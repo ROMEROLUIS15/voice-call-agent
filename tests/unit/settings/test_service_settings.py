@@ -101,6 +101,13 @@ def test_flux_eager_end_of_turn_is_off_unless_a_threshold_is_configured() -> Non
     assert make_service_settings(stt_eager_eot_threshold=0.5).speech().eager_eot_threshold == 0.5
 
 
+def test_a_call_locked_to_english_speaks_with_helena_unless_configured() -> None:
+    assert make_service_settings().speech().tts_voice_en == "aura-2-helena-en"
+    assert make_service_settings(tts_voice_en="aura-2-thalia-en").speech().tts_voice_en == (
+        "aura-2-thalia-en"
+    )
+
+
 def test_the_model_reasons_with_low_effort_unless_configured() -> None:
     assert make_service_settings().language_model().reasoning_effort is ReasoningEffort.LOW
     configured = make_service_settings(llm_reasoning_effort="none")

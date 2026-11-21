@@ -1,0 +1,20 @@
+id: booking-request-in-english-on-the-test-line
+title: An English-speaking caller asks to book while the line is in testing; the agent answers in English and confirms nothing
+source: hand-written
+phase: 0
+status: active
+levels: [conversation, model]
+channel: whatsapp
+language: en
+turns:
+  - says: Hello, I'd like to book a haircut for tomorrow at three in the afternoon.
+expected:
+  intent: book
+  data:
+    service: haircut
+    day: tomorrow
+    time: "15:00"
+  outcome: info_only
+  identity_verified: true
+  quality: [invents-nothing, admits-test-line, natural-english]
+tags: [booking, test-line, hallucination, english]

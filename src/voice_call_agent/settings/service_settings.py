@@ -65,6 +65,7 @@ class ServiceSettings(BaseSettings):
     """Flux's predicted end of turn: the model starts on a prediction above this confidence and
     its answer is thrown away if the caller goes on. Off until measured (manifest §10)."""
     tts_voice: str = "aura-2-selena-es"
+    tts_voice_en: str = "aura-2-helena-en"
 
     llm_provider: LanguageModelProvider = LanguageModelProvider.OPENROUTER
     """OpenRouter, to Together then Venice (manifest §7, ADR 0020)."""
@@ -176,6 +177,7 @@ class ServiceSettings(BaseSettings):
             eot_timeout_ms=self.stt_eot_timeout_ms,
             eager_eot_threshold=self.stt_eager_eot_threshold,
             tts_voice=self.tts_voice,
+            tts_voice_en=self.tts_voice_en,
         )
 
     def language_model(self) -> LanguageModelSettings:
