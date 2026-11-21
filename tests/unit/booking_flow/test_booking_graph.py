@@ -380,7 +380,7 @@ async def test_every_read_back_is_watched_and_no_other_line_is() -> None:
 async def test_a_read_back_not_heard_is_read_again_in_one_line_and_watched_again() -> None:
     READ_BACKS.clear()
     heard = [False]
-    call = await guarded_call(read_back_heard=lambda: heard[0])
+    call = await guarded_call(read_back_missed=lambda: None if heard[0] else "spoken_over")
     graph, _ = _graph(call)
     check = _functions(graph.initial_node())["check_availability"]
     said = {"day_number": TUESDAY.day, "start": "11:00"}

@@ -123,15 +123,15 @@ class BookingGuard:
         backend: SchedulingBackend,
         caller_turns: Callable[[], int],
         on_decision: Callable[[WriteDecision], None],
-        read_back_heard: Callable[[], bool] = lambda: True,
+        read_back_missed: Callable[[], str | None] = lambda: None,
     ) -> None:
-        """`read_back_heard` says whether the caller heard the last read-back whole."""
+        """`read_back_missed` says why the caller did not hear the last read-back whole, if not."""
         self._call_id = call_id
         self._catalog = {service.id: service for service in catalog}
         self._backend = backend
         self._caller_turns = caller_turns
         self._on_decision = on_decision
-        self._read_back_heard = read_back_heard
+        self._read_back_missed = read_back_missed
         self._pending: dict[UUID, _Proposal] = {}
         self._confirmed: dict[UUID, str] = {}
 
@@ -178,11 +178,11 @@ class BookingGuard:
             return self._refuse_confirmation(
                 ConfirmationRefusal.CALLER_HAS_NOT_ANSWERED, proposal_id, proposal
             )
-        if not self._read_back_heard():
+        if (missed := self._read_back_missed()) is not None:
             # Read back again: the caller answers anew once they heard all of it.
             self._pending[proposal_id] = replace(proposal, caller_turn=self._caller_turns())
             return self._refuse_confirmation(
-                ConfirmationRefusal.READ_BACK_NOT_HEARD, proposal_id, proposal
+                ConfirmationRefusal.READ_BACK_NOT_HEARD, proposal_id, proposal, missed=missed
             )
         try:
             result = await self._backend.book_appointment(_booking_request(self._call_id, proposal))
@@ -229,9 +229,17 @@ class BookingGuard:
         return ProposalRefused(reason=reason, available_starts=available_starts or [])
 
     def _refuse_confirmation(
-        self, reason: ConfirmationRefusal, proposal_id: UUID, proposal: _Proposal | None = None
+        self,
+        reason: ConfirmationRefusal,
+        proposal_id: UUID,
+        proposal: _Proposal | None = None,
+        missed: str | None = None,
     ) -> ConfirmationRefused:
-        report_error(ErrorCode.WRITE_CONFIRMATION_REFUSED, reason=reason.value)
+        """`missed`: why the read-back was not heard, logged with the refusal."""
+        if missed is None:
+            report_error(ErrorCode.WRITE_CONFIRMATION_REFUSED, reason=reason.value)
+        else:
+            report_error(ErrorCode.WRITE_CONFIRMATION_REFUSED, reason=reason.value, missed=missed)
         if proposal is None:
             self._on_decision(
                 WriteDecision(

@@ -57,7 +57,7 @@ def plan_call(
         backend=backend,
         caller_turns=lambda: recorder.caller_turns,
         on_decision=recorder.record_write,
-        read_back_heard=hearing.heard,
+        read_back_missed=hearing.missed,
     )
     steps = BookingSteps(
         call_id=session.call_id,

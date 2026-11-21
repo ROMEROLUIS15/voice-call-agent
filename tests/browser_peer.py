@@ -32,6 +32,23 @@ async def wait_until(condition: Callable[[], bool]) -> None:
 
 
 @contextmanager
+def reported_error_fields() -> Iterator[list[dict[str, object]]]:
+    """The fields of each error reported while the block runs, its code among them."""
+    reported: list[dict[str, object]] = []
+
+    def keep(message: str) -> None:
+        extra = json.loads(message)["record"]["extra"]
+        if "error_code" in extra:
+            reported.append(extra)
+
+    sink_id = logger.add(keep, serialize=True, level="DEBUG")
+    try:
+        yield reported
+    finally:
+        logger.remove(sink_id)
+
+
+@contextmanager
 def reported_error_codes() -> Iterator[list[str]]:
     """The error codes reported while the block runs."""
     codes: list[str] = []

@@ -4,7 +4,7 @@ and the write guard validated moves the call towards a booking."""
 from datetime import date, time, timedelta
 from typing import cast
 
-from tests.browser_peer import reported_error_codes
+from tests.browser_peer import reported_error_codes, reported_error_fields
 from tests.practice_catalogs import MONDAY, TWO_BUSINESSES
 from tests.write_guard_fixtures import CALL_ID, EVERY_DAY_WORD, TUESDAY, GuardedCall, guarded_call
 from voice_call_agent.booking_flow.booking_steps import BookingSteps
@@ -489,11 +489,14 @@ async def test_a_proposal_tells_the_model_what_it_proposes_but_not_the_name() ->
 
 async def test_a_yes_said_over_the_read_back_does_not_book_and_the_code_reads_it_again() -> None:
     heard = [False]
-    call = await guarded_call(read_back_heard=lambda: heard[0])
+    call = await guarded_call(read_back_missed=lambda: None if heard[0] else "spoken_over")
     steps = _steps(call)
     await steps.check_availability({**HAIRCUT, "start": "11:00", "client_name": "Ana Ejemplo"})
     call.caller_speaks()  # "Sí" over the read-back.
-    again = await steps.confirm_booking({})
+    with reported_error_fields() as reported:
+        again = await steps.confirm_booking({})
+    # Why it was not heard reaches the log with the refusal: the trace alone could not tell.
+    assert {"reason": "read_back_not_heard", "missed": "spoken_over"}.items() <= reported[0].items()
     assert (again.next_step, again.result["status"]) == (Step.CONFIRM, "read_back_repeated")
     assert again.said == "Perdón, lo repito completo."
     assert [decision.outcome for decision in call.decisions] == ["proposed", "read_back_not_heard"]

@@ -59,3 +59,23 @@ async def test_a_caller_still_talking_when_it_starts_did_not_hear_it() -> None:
     await _push(hearing, BotStartedSpeakingFrame())
     await _push(hearing, BotStoppedSpeakingFrame())
     assert hearing.heard()
+
+
+async def test_each_way_of_missing_a_read_back_is_named() -> None:
+    hearing = ReadBackHearing()
+    assert hearing.missed() is None  # No read-back yet.
+    hearing.arm()
+    assert hearing.missed() == "not_played"  # Queued, never started.
+    await _push(hearing, BotStartedSpeakingFrame())
+    await _push(hearing, UserStartedSpeakingFrame())
+    assert hearing.missed() == "spoken_over"  # The caller spoke while it played.
+    await _push(hearing, BotStoppedSpeakingFrame())
+    hearing.arm()  # Read back again while the caller is still speaking.
+    await _push(hearing, BotStartedSpeakingFrame())
+    assert hearing.missed() == "caller_was_speaking"  # Over it from its first word.
+    await _push(hearing, UserStoppedSpeakingFrame())
+    await _push(hearing, BotStoppedSpeakingFrame())
+    hearing.arm()
+    await _push(hearing, BotStartedSpeakingFrame())
+    await _push(hearing, BotStoppedSpeakingFrame())
+    assert hearing.missed() is None and hearing.heard()
