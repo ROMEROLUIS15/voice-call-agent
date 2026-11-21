@@ -651,3 +651,27 @@ async def test_a_service_asked_once_another_is_booked_keeps_its_own_day_and_time
     )
     other_time = await steps.check_availability({**HAIRCUT, "service_id": "full", "start": "15:00"})
     assert (other_time.result["status"], other_time.result["start"]) == ("proposed", "15:00")
+
+
+async def test_a_relative_day_passed_in_the_caller_s_own_words_is_taken() -> None:
+    # The model passed "hoy" instead of "today" and the code refused it (model evals,
+    # 2026-11-20); the locale's own phrases for each day say which one it is.
+    expected = {
+        "hoy": "2026-10-26",
+        "Hoy en la tarde": "2026-10-26",
+        "esta mañana": "2026-10-26",
+        "mañana": "2026-10-27",
+        "pasado mañana": "2026-10-28",
+    }
+    days = {}
+    for words in expected:
+        steps = _steps(await guarded_call(), caller_words=f"Quiero un corte para {words}.")
+        said = {"service_id": "haircut", "relative_day": words}
+        days[words] = (await steps.check_availability(said)).result["day"]
+    assert days == expected
+
+
+async def test_a_relative_day_the_locale_does_not_know_is_still_refused() -> None:
+    steps = _steps(await guarded_call(), caller_words="Para ayer.")
+    outcome = await steps.check_availability({"service_id": "haircut", "relative_day": "ayer"})
+    assert outcome.result == {"status": "invalid_arguments", "fields": ["relative_day"]}

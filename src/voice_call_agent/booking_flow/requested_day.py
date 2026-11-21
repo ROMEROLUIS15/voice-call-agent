@@ -12,7 +12,7 @@ from voice_call_agent.booking_flow.named_day import (
     day_question,
     day_said,
 )
-from voice_call_agent.booking_flow.said_day import said_day
+from voice_call_agent.booking_flow.said_day import relative_day_key, said_day
 from voice_call_agent.booking_flow.step_outcomes import StepOutcome
 from voice_call_agent.conversation_content.content_loader import ConversationContent
 from voice_call_agent.observability.error_reporting import report_error
@@ -31,6 +31,9 @@ def requested_day(
 
     `settled_days` were worked out from the caller's words earlier in the call and said by the
     code: "el mismo día" passed as the day the code said is that day."""
+    if call.relative_day is not None:  # The caller's own words ("hoy") name the same day.
+        key = relative_day_key(call.relative_day, content.booking_briefing.relative_days)
+        call = call.model_copy(update={"relative_day": key or call.relative_day})
     day = _worked_out(call, content, today)
     if isinstance(day, StepOutcome):  # Words that name no day are answered first.
         return day
