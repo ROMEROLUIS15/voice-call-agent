@@ -351,8 +351,10 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   │                                  #   the register (tú or usted) from its greeting
 │   │   ├── booking_briefing_content.py    #   how the prompt states a business, and the register's words
 │   │   ├── spoken_moments.py              #   dates, times and the read-back in the locale's words
-│   │   └── es/                            #   Spanish: system_prompt.md, booking_prompt.md,
-│   │                                      #   booking_flow.toml (node tasks), phrases.toml
+│   │   ├── es/                            #   Spanish: system_prompt.md, booking_prompt.md,
+│   │   │                                  #   booking_flow.toml (node tasks), phrases.toml
+│   │   └── en/                            #   English, the same files (not used in calls yet:
+│   │                                      #   the per-call language lock comes next)
 │   ├── observability/                     # traces, latency, cost, errors and redaction
 │   │   ├── error_taxonomy.py              #   every failure's code, severity and kind
 │   │   ├── error_reporting.py             #   the single way to report an error

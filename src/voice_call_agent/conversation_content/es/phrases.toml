@@ -97,7 +97,15 @@ numbers = [
     "cincuenta y dos", "cincuenta y tres", "cincuenta y cuatro", "cincuenta y cinco",
     "cincuenta y seis", "cincuenta y siete", "cincuenta y ocho", "cincuenta y nueve",
 ]
+# The day of the month in a date, 1 to 31 (index 0 unused): Spanish says it as a cardinal.
+day_numbers = [
+    "", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez",
+    "once", "doce", "trece", "catorce", "quince", "dieciséis", "diecisiete", "dieciocho",
+    "diecinueve", "veinte", "veintiuno", "veintidós", "veintitrés", "veinticuatro", "veinticinco",
+    "veintiséis", "veintisiete", "veintiocho", "veintinueve", "treinta", "treinta y uno",
+]
 day = "{weekday} {day} de {month}"
+date = "{day} de {month}"
 # The hour on a 12-hour clock, with its article: index 0 is twelve.
 hours = [
     "las doce", "la una", "las dos", "las tres", "las cuatro", "las cinco",
@@ -106,6 +114,7 @@ hours = [
 on_the_hour = "{hour} {day_part}"
 past_the_hour = "{hour} y {minutes} {day_part}"
 minute_names = { 15 = "cuarto", 30 = "media" }
+duration_fractions = { 15 = "cuarto", 30 = "media" }
 # The part of the day from each hour on (24-hour clock).
 day_parts = [
     [0, "de la madrugada"], [6, "de la mañana"], [12, "del mediodía"], [13, "de la tarde"],

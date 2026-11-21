@@ -24,14 +24,23 @@ class SpokenMoments(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     numbers: tuple[str, ...] = Field(min_length=60, max_length=60)
-    """0 to 59, for day numbers and minutes."""
+    """0 to 59, for minutes and counts."""
+    day_numbers: tuple[str, ...] = Field(min_length=32, max_length=32)
+    """How the day of the month is said in a date, 1 to 31 (index 0 unused): a cardinal in
+    Spanish ("veintisiete"), an ordinal in English ("twenty-seventh")."""
+    ordinal_suffixes: tuple[str, ...] = ()
+    """Endings a caller may write after a day's number ("26th"): it counts as said."""
     day: str
+    date: str
+    """A date without its weekday: `{day}` and `{month}`."""
     hours: tuple[str, ...] = Field(min_length=12, max_length=12)
     """The hour on a 12-hour clock, with its article; index 0 is twelve."""
     on_the_hour: str
     past_the_hour: str
     minute_names: dict[int, str]
-    """Minutes said by name instead of by number (a quarter, a half)."""
+    """Minutes after the hour said by name instead of by number ("media", "oh five")."""
+    duration_fractions: dict[int, str]
+    """Minutes of a duration said as a fraction of an hour ("y media", "and a half")."""
     day_parts: tuple[tuple[int, str], ...] = Field(min_length=1)
     """The part of the day from each hour on, in order; the first starts at hour 0."""
     one_hour: str

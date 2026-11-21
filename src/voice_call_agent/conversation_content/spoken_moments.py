@@ -11,11 +11,12 @@ from voice_call_agent.conversation_content.content_loader import ConversationCon
 
 
 def spoken_day(content: ConversationContent, day: date) -> str:
-    """'martes tres de noviembre': the weekday, the day in words and the month."""
+    """'martes tres de noviembre', 'Tuesday, November third': the weekday, the day as the locale
+    says it in a date and the month."""
     words, briefing = content.spoken_moments, content.booking_briefing
     return words.day.format(
         weekday=briefing.weekdays[day.weekday()],
-        day=words.numbers[day.day],
+        day=words.day_numbers[day.day],
         month=briefing.months[day.month - 1],
     )
 
@@ -42,7 +43,7 @@ def spoken_duration(content: ConversationContent, minutes: int) -> str:
     )
     if not rest:
         return said_hours
-    said_rest = words.minute_names.get(rest) or words.some_minutes.format(
+    said_rest = words.duration_fractions.get(rest) or words.some_minutes.format(
         minutes=words.numbers[rest]
     )
     return words.hours_and_minutes.format(hours=said_hours, minutes=said_rest)
@@ -53,7 +54,9 @@ def which_day_question(content: ConversationContent, said_date: date, weekday_da
     para el jueves cinco de noviembre?': the weekdays are the calendar's, never the model's."""
     words, briefing = content.spoken_moments, content.booking_briefing
     return content.which_day.format(
-        date=f"{words.numbers[said_date.day]} de {briefing.months[said_date.month - 1]}",
+        date=words.date.format(
+            day=words.day_numbers[said_date.day], month=briefing.months[said_date.month - 1]
+        ),
         weekday=briefing.weekdays[said_date.weekday()],
         said_day=spoken_day(content, said_date),
         weekday_day=spoken_day(content, weekday_date),
