@@ -2,9 +2,9 @@
 
 `AllCriteriaJudge` scores every criterion a case lists in one request, each on its own, with
 DeepEval's view of the conversation and G-Eval's scale (an integer from 0 to 10, divided by ten):
-the conversation is sent once instead of once per criterion. `ConversationJudge`, DeepEval's
-conversational G-Eval with one request per criterion, stays while the two are compared on the
-same conversations (`--compare-judges`).
+the conversation is sent once instead of once per criterion (DeepEval's conversational G-Eval
+sent one request per criterion; on 99 conversations both agreed on pass or fail in all 195
+scores, 2026-11-20).
 
 The judge reads what the agent had: the prompt it was given (the business the call reached, or
 the test line), the call in order, and each tool the agent called with its arguments and result.
@@ -20,7 +20,6 @@ Its telemetry and its retries are set before that import, whatever the environme
 import os
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from functools import partial
 from typing import TYPE_CHECKING, cast
 
 from openai import APIError
@@ -74,52 +73,6 @@ class JudgeScore:
 def judge_scenario(case: GoldenCase, system_prompt: str) -> str:
     """The case, and the prompt the model under test received (the business it served)."""
     return f"{case.title}\n\n{SETTING}\n\n{system_prompt}"
-
-
-class ConversationJudge:
-    """Scores a conversation against the quality criteria its golden case lists."""
-
-    def __init__(self, api_key: str, model: str = JUDGE_MODEL) -> None:
-        os.environ.update(_JUDGE_RETRIES)
-        from deepeval.models import OpenRouterModel
-
-        self._model = OpenRouterModel(
-            model=model,
-            api_key=api_key,
-            temperature=0,
-            generation_kwargs={"max_tokens": JUDGE_MAX_TOKENS},
-        )
-        self._model_name = model
-
-    async def score(self, case: GoldenCase, record: ConversationRecord) -> list[JudgeScore]:
-        from deepeval.metrics import ConversationalGEval
-        from deepeval.test_case import MultiTurnParams
-
-        test_case = _test_case(case, record)
-        scores = []
-        for criterion_id in case.expected.quality:
-            criterion = QUALITY_CRITERIA[criterion_id]
-            metric = ConversationalGEval(
-                name=criterion.id,
-                evaluation_steps=list(criterion.steps),
-                # Only these are shown to the judge: DeepEval 4.2.8 cannot show a chatbot role
-                # or a context in a conversational G-Eval, so the prompt goes in the scenario.
-                evaluation_params=[
-                    MultiTurnParams.ROLE,
-                    MultiTurnParams.CONTENT,
-                    MultiTurnParams.TOOLS_CALLED,
-                    MultiTurnParams.SCENARIO,
-                ],
-                model=self._model,
-                threshold=JUDGE_PASS_THRESHOLD,
-            )
-            score = float(
-                await measure(
-                    partial(metric.a_measure, test_case, _show_indicator=False), self._model_name
-                )
-            )
-            scores.append(JudgeScore(criterion.id, score, str(metric.reason or "")))
-        return scores
 
 
 async def measure[T](score: Callable[[], Awaitable[T]], model_name: str) -> T:
@@ -258,6 +211,8 @@ class AllCriteriaJudge:
         from deepeval.metrics.utils import convert_turn_to_dict
         from deepeval.test_case import MultiTurnParams
 
+        # Only these are shown to the judge: DeepEval 4.2.8 cannot show a chatbot role or a
+        # context in a conversational test case, so the prompt goes in the scenario.
         shown = [
             MultiTurnParams.ROLE,
             MultiTurnParams.CONTENT,

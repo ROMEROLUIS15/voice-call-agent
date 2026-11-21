@@ -99,7 +99,7 @@ gh workflow run evals.yml --ref <branch> -f write_baseline=true
 gh run download <run-id> -n evals-baseline -D evals   # replaces evals/baseline.json
 ```
 
-While a change is built, `--only <case-id-or-tag>` (repeatable) runs only the active model-level cases with that id or tag (for example `--only several-services`, 4 of 33 cases, about 0.10 USD), to find a regression in the area the change touches before paying for the full run. Its measures compare a subset with the baseline of every case, the report says so, and it never stores a baseline (`--write-baseline` with `--only` is refused): the baseline comes from one full run when the change is done.
+While a change is built, `--only <case-id-or-tag>` (repeatable) runs only the active model-level cases with that id or tag (for example `--only several-services`, 4 of 33 cases, about 0.06 USD), to find a regression in the area the change touches before paying for the full run. Its measures compare a subset with the baseline of every case, the report says so, and it never stores a baseline (`--write-baseline` with `--only` is refused): the baseline comes from one full run when the change is done.
 
 A change that adds or changes cases can make a quality measure drop by its own new cases rather than by a worse agent. Then the baseline is stored with the reason (`--write-baseline --accept-drop "<reason>"`, or `-f accept_drop="<reason>"` on the workflow): the report says the drop was accepted and why, the reason is kept in `evals/baseline.json`, and the pull request shows it to the maintainer who approves the merge. A security measure is never accepted down (constitution §16).
 

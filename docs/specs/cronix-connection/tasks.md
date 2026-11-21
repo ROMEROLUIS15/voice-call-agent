@@ -350,16 +350,27 @@ What changes in Cronix is tracked here, not in Cronix's own specs, unless the ch
         (`business_briefing.greeting_register`). Model evals 2026-11-20: the same spa case says
         goodbye in tú ("Que tengas un excelente día"), no reply in usted after a greeting in tú,
         `natural-spanish` 0.995 (the one lower score is the item below).
-  - [ ] "Hoy en la tarde" is not taken as a day (model evals 2026-11-20, the closed-day case at
-        the spa, one of three repetitions): the model passed `relative_day` twice and both were
-        invalid, then the code answered `day_not_said` and asked which day, though the caller
-        had said today; the judge scored `natural-spanish` 0.60. The phrases for today list
-        "hoy" and "esta tarde" but not "hoy en la tarde".
+  - [x] "Hoy en la tarde" is not taken as a day (model evals 2026-11-20, the closed-day case at
+        the spa, one of three repetitions): the model passed `relative_day` as "hoy", the
+        caller's word, instead of `today`; the code refused it twice, then the model worked the
+        date out itself (a weekday, a day number and a month the caller never said), so the code
+        asked which day; the judge scored `natural-spanish` 0.60. Now a relative day passed in
+        the caller's words is taken by the locale's own phrases for each day, the longest first
+        ("hoy en la tarde" is today, "pasado mañana" the day after tomorrow;
+        `said_day.relative_day_key`); a word the locale does not list is still refused. Model
+        evals 2026-11-21: the closed-day case says the day is closed for "hoy en la tarde".
+  - [ ] A service proposed after a booking is read back again instead of booked (model evals
+        2026-11-21, a service added at the read-back, one of three repetitions): the model
+        booked the first service and asked for the second in one response without a day; in the
+        next turn the code proposed the second next to the first, but its confirmation came back
+        `read_back_repeated` twice, the read-back counted as not heard, and the call ended with
+        the second service unbooked (`bookings-completed` 0.98). To check: how the read-back's
+        hearing is tracked when the proposal comes from the booked node.
 
 ## Plan from here (2026-10-31)
 
 In this order. Each step is one pull request, measured before it is merged; a step that changes
-what the model reads or says needs model evals (`--write-baseline`, about 0.85 USD a run with the judge, measured 2026-11-20).
+what the model reads or says needs model evals (`--write-baseline`, about 0.50 USD a run with the judge, measured 2026-11-21).
 
 1. **Reasoning off for the language model** (done 2026-11-10: not adopted, see D4; reasoning
    stays low). `LOW_REASONING` in

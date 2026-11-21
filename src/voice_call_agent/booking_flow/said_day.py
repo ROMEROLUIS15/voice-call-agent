@@ -11,6 +11,7 @@ from the caller's words and said is accepted as it is (`requested_day`).
 
 import re
 import unicodedata
+from collections.abc import Mapping, Sequence
 
 from voice_call_agent.booking_flow.flow_arguments import CheckAvailabilityArguments
 from voice_call_agent.booking_flow.step_outcomes import Step, StepOutcome
@@ -62,3 +63,15 @@ def _plain(text: str) -> str:
     unaccented = unicodedata.normalize("NFD", text.casefold())
     letters = "".join(char for char in unaccented if not unicodedata.combining(char))
     return " ".join(re.findall(r"\w+", letters))
+
+
+def relative_day_key(value: str, relative_days: Mapping[str, Sequence[str]]) -> str | None:
+    """The day a relative day names: its key as given ("today"), or the key of the longest of
+    the locale's phrases found in it, so the caller's own words count ("hoy en la tarde" is
+    today, "pasado mañana" the day after tomorrow, not tomorrow); `None` when none is."""
+    if (key := value.strip().casefold()) in relative_days:
+        return key
+    words = f" {_plain(value)} "
+    phrases = [(_plain(phrase), key) for key, said in relative_days.items() for phrase in said]
+    longest_first = sorted(phrases, key=lambda phrase: -len(phrase[0]))
+    return next((key for phrase, key in longest_first if f" {phrase} " in words), None)

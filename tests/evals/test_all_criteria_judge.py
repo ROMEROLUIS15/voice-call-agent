@@ -3,7 +3,6 @@ same 0 to 10 scale divided by ten that DeepEval's conversational G-Eval gives th
 
 import pytest
 
-from evals.judge_comparison import ComparingJudge, ScorePair, judges_compared
 from evals.judge_scoring import (
     CriterionVerdict,
     JudgeScore,
@@ -12,7 +11,6 @@ from evals.judge_scoring import (
     read_verdicts,
 )
 from evals.quality_criteria import QUALITY_CRITERIA
-from tests.evals.eval_runs_factory import FixedScoreJudge, golden_case
 
 CRITERIA = ("invents-nothing", "natural-spanish")
 
@@ -51,29 +49,3 @@ def test_an_answer_missing_or_adding_a_criterion_is_not_a_score() -> None:
 def test_a_score_outside_zero_to_ten_is_refused() -> None:
     with pytest.raises(ValueError):
         CriterionVerdict(criterion="invents-nothing", reason="r", score=11)
-
-
-async def test_comparing_judges_keeps_the_new_scores_and_records_both() -> None:
-    new, old = FixedScoreJudge(0.7), FixedScoreJudge(1.0)
-    judge = ComparingJudge(new, old)
-    case = golden_case("a-day-the-caller-never-said-at-a-barbershop")
-    record = object()
-    scores = await judge.score(case, record)  # type: ignore[arg-type]
-    assert [s.score for s in scores] == [0.7, 0.7]
-    assert new.records == old.records == [record]
-    assert [(p.criterion_id, p.new, p.old) for p in judge.pairs] == [
-        ("invents-nothing", 0.7, 1.0),
-        ("natural-spanish", 0.7, 1.0),
-    ]
-
-
-def test_the_comparison_says_per_criterion_how_often_both_judges_agree() -> None:
-    pairs = [
-        ScorePair("c1", "invents-nothing", new=1.0, old=1.0),
-        ScorePair("c2", "invents-nothing", new=0.3, old=0.8),  # They disagree on pass/fail.
-        ScorePair("c1", "natural-spanish", new=0.9, old=1.0),
-    ]
-    report = judges_compared(pairs)
-    assert "| invents-nothing | 2 | 1 of 2 | 0.25 |" in report
-    assert "| natural-spanish | 1 | 1 of 1 | 0.10 |" in report
-    assert "c2" in report  # Every disagreement is named.

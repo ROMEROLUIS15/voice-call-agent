@@ -35,14 +35,12 @@ from evals.golden_cases import (
     runnable_cases,
     selected_cases,
 )
-from evals.judge_comparison import ComparingJudge
 from evals.model_eval_runs import CaseRun, ModelUnderTest, aggregate_scores, run_cases
 from evals.model_evals import (
     EXIT_CANNOT_RUN,
     EXIT_OK,
     EXIT_REGRESSION,
     conclude,
-    conversation_judge,
     main,
 )
 from evals.outcome_metrics import outcome_scores
@@ -589,26 +587,3 @@ def test_the_report_of_selected_cases_says_it_is_partial() -> None:
         selected=("several-services",),
     )
     assert "Selected cases only (--only several-services): 1 case" in report
-
-
-def test_the_judge_scores_in_one_request_unless_the_judges_are_compared(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(model_evals_module, "AllCriteriaJudge", lambda _key: FixedScoreJudge(1.0))
-    monkeypatch.setattr(model_evals_module, "ConversationJudge", lambda _key: FixedScoreJudge(0.9))
-    assert isinstance(conversation_judge("key", compare=False), FixedScoreJudge)
-    assert isinstance(conversation_judge("key", compare=True), ComparingJudge)
-
-
-def test_the_report_ends_with_the_judges_compared(tmp_path: Path) -> None:
-    runs = [case_run("booking-request-on-the-test-line", {"invents-nothing": 1.0})]
-    conclude(
-        runs,
-        _scripted_model().services,
-        compare_with=UNMEASURED,
-        report_path=tmp_path / "report.md",
-        baseline_path=None,
-        appendix="## Judges compared on the same conversations\n",
-    )
-    report = (tmp_path / "report.md").read_text(encoding="utf-8")
-    assert report.endswith("## Judges compared on the same conversations\n")
