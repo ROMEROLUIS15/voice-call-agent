@@ -5,7 +5,9 @@ generated from them, and the code validates every call against them.
 up, makes the call invalid instead of travelling with it (constitution §15).
 
 Descriptions are in English: they describe an interface to the model, not what it says to the
-caller; what each step asks for is in the locale's booking flow texts.
+caller; what each step asks for is in the locale's booking flow texts. The names of a day go in
+the caller's own words and language, which the code reads with the call's locale: their examples
+are in every language the agent speaks (ADR 0021).
 """
 
 from datetime import time
@@ -51,21 +53,23 @@ class CheckAvailabilityArguments(_Arguments):
         default=None,
         description=(
             "today, tomorrow or day_after_tomorrow, when the caller named the day that way "
-            "(hoy, mañana, pasado mañana)."
+            "(hoy, mañana, pasado mañana / today, tomorrow, the day after tomorrow)."
         ),
     )
     next_week: bool | None = Field(
         default=None,
         description=(
             "true when the caller said the weekday is next week's (\"el miércoles de la semana "
-            'que viene"); a weekday alone is the next one from tomorrow on.'
+            'que viene" / "Wednesday next week"); a weekday alone is the next one from '
+            "tomorrow on."
         ),
     )
     weekday: str | None = Field(
         default=None,
         description=(
-            "The weekday the caller named for this day in their latest words (lunes, martes…), "
-            "as they said it, even if it does not match the date; the system checks them."
+            "The weekday the caller named for this day in their latest words, in the caller's "
+            "own words and language (lunes, martes… / Monday, Tuesday…), as they said it, even "
+            "if it does not match the date; the system checks them."
         ),
     )
     day_number: DayNumber | None = Field(
@@ -74,7 +78,10 @@ class CheckAvailabilityArguments(_Arguments):
     )
     month: str | None = Field(
         default=None,
-        description="The month the caller named for this day (enero, febrero…), as they said it.",
+        description=(
+            "The month the caller named for this day, in the caller's own words and language "
+            "(enero, febrero… / January, February…), as they said it."
+        ),
     )
     start: ClockTime | None = Field(
         default=None, description="The time the caller asked for, as HH:MM, if they named one."

@@ -80,7 +80,7 @@ class PipecatConversationRunner:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         """`contents` holds each loaded locale's content: a call starts in `default_locale` and,
-        with more than one, locks the caller's language on their first turn.
+        with more than one, locks the caller's language on their first turn of two words or more.
         `transcript_sink` keeps what was said in each call: development only (ADR 0017)."""
         self._factories = factories
         self._contents = contents
@@ -212,7 +212,6 @@ def _language_lock(
     if plan.instructions_in is None or tts_for is None or stt_for is None:
         return None
     switch = language_switch(
-        locale=plan.locale,
         instructions_in=plan.instructions_in,
         tts_settings_for=tts_for,
         stt_settings_for=stt_for,

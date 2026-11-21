@@ -1,33 +1,47 @@
-"""Locks a call's language on the caller's first final transcript.
+"""Locks a call's language on the caller's first final transcript of at least two words.
 
 The business's greeting is said in the call's starting locale. The language the speech-to-text
-detects in the caller's first final transcript decides the rest of the call: when it is another
-supported locale, the model's role, the current node's task and the voice switch to it before
-that transcript reaches the model, so the reply to the first turn is already in that language.
-The speech-to-text is then locked to the caller's language, whichever it is, and nothing switches
-again in the call. Pipecat applies each change through its own settings frames: the model's
-system instruction persists until changed (Flows sends a node's role the same way).
+detects in the caller's first final transcript of at least two words decides the rest of the call:
+when it is another supported locale, the model's role, the current node's task and the voice
+switch to it before that transcript reaches the model, so the reply to that turn is already in
+that language. The speech-to-text is then locked to the caller's language, whichever it is, and
+nothing switches again in the call. Pipecat applies each change through its own frames: the
+model's system instruction persists until changed (Flows sends a node's role the same way), and
+the task the model was given in the earlier locale is replaced in the conversation, in place, by
+the task in the caller's language, so no instruction in the earlier language is left for the
+model to follow; the greeting and every other message stay.
 """
 
+import re
 from collections.abc import Callable, Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 # Pipecat types its universal context messages with the OpenAI message shapes.
 from openai.types.chat import ChatCompletionDeveloperMessageParam
 from pipecat.frames.frames import (
     Frame,
-    LLMMessagesAppendFrame,
+    LLMMessagesTransformFrame,
     LLMUpdateSettingsFrame,
     STTUpdateSettingsFrame,
     TranscriptionFrame,
     TTSUpdateSettingsFrame,
 )
+from pipecat.processors.aggregators.llm_context import LLMContextMessage
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.services.settings import LLMSettings, STTSettings, TTSSettings
 from pipecat.transcriptions.language import Language
 
 from voice_call_agent.observability.error_reporting import report_error
 from voice_call_agent.observability.error_taxonomy import ErrorCode
+
+MIN_WORDS_TO_LOCK = 2
+"""A final transcript with fewer words moves the call to its language for the reply but does not
+lock it: the speech-to-text can misdetect the language of a one-word "OK" or "Hi", which sound
+alike in both languages; the first longer turn then locks the call, back if needed. "Hello."
+from an English caller is answered in English; a misdetected "OK" costs one reply."""
+
+_WORD = re.compile(r"\w+(?:['\u2019]\w+)*")
+"""A word in any script; a contraction such as "I'd" (straight or curly apostrophe) is one."""
 
 
 @dataclass(frozen=True)
@@ -37,6 +51,9 @@ class ModelInstructions:
     system_instruction: str
     task: str | None
     """The current node's task; `None` for a call without a booking flow."""
+    replaces: frozenset[str] = field(default_factory=frozenset)
+    """The tasks the model was given before, in the earlier locale: `task` takes their place in
+    the conversation."""
 
 
 @dataclass(frozen=True)
@@ -55,41 +72,75 @@ def caller_locale(language: Language, supported: Collection[str], current: str) 
     return base if base in supported else current
 
 
+Switch = Callable[[str, str, bool], LanguageSwitch]
+"""Moves a call from its current locale to the caller's: `(caller, current, lock)`."""
+
+
 def language_switch(
     *,
-    locale: str,
     instructions_in: Callable[[str], ModelInstructions],
     tts_settings_for: Callable[[str], TTSSettings],
     stt_settings_for: Callable[[str], STTSettings],
     on_locked: Callable[[str], None],
-) -> Callable[[str], LanguageSwitch]:
-    """The switch of a call that starts in `locale`. `instructions_in` moves the call's content
-    to another locale and says what the model is told in it; `on_locked` records the locale."""
+) -> Switch:
+    """A call's switch. `instructions_in` moves the call's content to another locale and says
+    what the model is told in it; `on_locked` records the locale the call is locked to."""
 
-    def switch(caller: str) -> LanguageSwitch:
-        on_locked(caller)
-        upstream: tuple[Frame, ...] = (STTUpdateSettingsFrame(delta=stt_settings_for(caller)),)
-        if caller == locale:
+    def switch(caller: str, current: str, lock: bool) -> LanguageSwitch:
+        upstream: tuple[Frame, ...] = ()
+        if lock:
+            on_locked(caller)
+            upstream = (STTUpdateSettingsFrame(delta=stt_settings_for(caller)),)
+        if caller == current:
             return LanguageSwitch(upstream=upstream)
         told = instructions_in(caller)
         downstream: list[Frame] = [
             LLMUpdateSettingsFrame(delta=LLMSettings(system_instruction=told.system_instruction))
         ]
         if told.task is not None:
-            task = ChatCompletionDeveloperMessageParam(role="developer", content=told.task)
-            downstream.append(LLMMessagesAppendFrame([task], run_llm=False))
+            # On the caller's first turn no model request is running: the user aggregator
+            # rewrites the conversation before the transcript that follows runs the model.
+            replaced = task_in_place(told.replaces, told.task)
+            downstream.append(LLMMessagesTransformFrame(transform=replaced, run_llm=False))
         downstream.append(TTSUpdateSettingsFrame(delta=tts_settings_for(caller)))
         return LanguageSwitch(tuple(downstream), upstream)
 
     return switch
 
 
-class LanguageLock(FrameProcessor):
-    """Between the speech-to-text and the user aggregator: locks the call's language once."""
+def task_in_place(
+    earlier: frozenset[str], task: str
+) -> Callable[[list[LLMContextMessage]], list[LLMContextMessage]]:
+    """Rewrites a conversation so `task` stands where the latest of the `earlier` tasks was and
+    none of the others remain; appended when none is there. Every other message stays."""
+    replacement = ChatCompletionDeveloperMessageParam(role="developer", content=task)
 
-    def __init__(
-        self, *, locale: str, supported: Collection[str], switch: Callable[[str], LanguageSwitch]
-    ) -> None:
+    def transform(messages: list[LLMContextMessage]) -> list[LLMContextMessage]:
+        given = [index for index, message in enumerate(messages) if _is_task(message, earlier)]
+        if not given:
+            return [*messages, replacement]
+        latest = given[-1]
+        return [
+            replacement if index == latest else message
+            for index, message in enumerate(messages)
+            if index == latest or index not in given
+        ]
+
+    return transform
+
+
+def _is_task(message: LLMContextMessage, tasks: frozenset[str]) -> bool:
+    if not isinstance(message, dict) or message.get("role") != "developer":
+        return False
+    content = message.get("content")
+    return isinstance(content, str) and content in tasks
+
+
+class LanguageLock(FrameProcessor):
+    """Between the speech-to-text and the user aggregator: follows the caller's language until
+    their first turn of `MIN_WORDS_TO_LOCK` words or more, which locks it for the call."""
+
+    def __init__(self, *, locale: str, supported: Collection[str], switch: Switch) -> None:
         super().__init__()
         self._locale = locale
         self._supported = supported
@@ -110,8 +161,10 @@ class LanguageLock(FrameProcessor):
         if transcript.language is None:
             report_error(ErrorCode.CALLER_LANGUAGE_NOT_DETECTED, locale=self._locale)
             return
-        self._locked = True
-        switch = self._switch(caller_locale(transcript.language, self._supported, self._locale))
+        caller = caller_locale(transcript.language, self._supported, self._locale)
+        self._locked = len(_WORD.findall(transcript.text)) >= MIN_WORDS_TO_LOCK
+        switch = self._switch(caller, self._locale, self._locked)
+        self._locale = caller
         for frame in switch.downstream:
             await self.push_frame(frame, FrameDirection.DOWNSTREAM)
         for frame in switch.upstream:

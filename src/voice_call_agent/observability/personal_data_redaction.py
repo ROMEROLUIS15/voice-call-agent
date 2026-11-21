@@ -1,4 +1,5 @@
-"""Redaction of personal data before it reaches logs or traces (constitution §4)."""
+"""Redaction of personal data before it reaches logs or traces (constitution §4), and of the
+credentials a library may print in a header line."""
 
 import re
 
@@ -25,3 +26,20 @@ def redact_person_name(name: str | None) -> str:
     if not name or not name.strip():
         return "<no name>"
     return " ".join(f"{word[0]}." for word in name.split())
+
+
+AUTHORIZATION_HEADER_PATTERN = re.compile(
+    r"(?P<header>authorization['\"]?\s*[:=,]\s*(?:b?['\"])?(?:(?:token|bearer|basic)\s+)?)"
+    r"(?P<credential>[^\s'\",;}]+)",
+    re.IGNORECASE,
+)
+"""An `Authorization` header as a library prints it in a message (`Authorization: Token …`, a
+dict's `'Authorization': 'Bearer …'`, or a header list's `('Authorization', 'Token …')`, bytes
+included): the credential, after its optional scheme. Bound `extra` fields and exception values
+are not rewritten."""
+
+
+def redact_credentials(text: str) -> str:
+    """Hide every `Authorization` header's credential, keeping the header and its scheme:
+    "Authorization: Token abc123" → "Authorization: Token <redacted>"."""
+    return AUTHORIZATION_HEADER_PATTERN.sub(r"\g<header><redacted>", text)

@@ -1,15 +1,21 @@
-"""The call's language is locked on the caller's first final transcript, once, before that
-transcript reaches the model, so the reply to the first turn is already in that language."""
+"""The call's language is locked on the caller's first final transcript of at least two words,
+once, before that transcript reaches the model, so the reply to that turn is already in that
+language."""
 
+from openai.types.chat import (
+    ChatCompletionAssistantMessageParam,
+    ChatCompletionDeveloperMessageParam,
+)
 from pipecat.frames.frames import (
     Frame,
     InterimTranscriptionFrame,
-    LLMMessagesAppendFrame,
+    LLMMessagesTransformFrame,
     LLMUpdateSettingsFrame,
     STTUpdateSettingsFrame,
     TranscriptionFrame,
     TTSUpdateSettingsFrame,
 )
+from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.services.settings import LLMSettings, STTSettings, TTSSettings
 from pipecat.tests.utils import run_test
 from pipecat.transcriptions.language import Language
@@ -38,11 +44,14 @@ class _Switches:
 
     def instructions_in(self, locale: str) -> ModelInstructions:
         self.told.append(locale)
-        return ModelInstructions(system_instruction=f"role {locale}", task=f"task {locale}")
+        return ModelInstructions(
+            system_instruction=f"role {locale}",
+            task=f"task {locale}",
+            replaces=frozenset({"request task es", "which-day task es"}),
+        )
 
     def lock(self, starting_locale: str = "es") -> LanguageLock:
         switch = language_switch(
-            locale=starting_locale,
             instructions_in=self.instructions_in,
             tts_settings_for=lambda locale: TTSSettings(voice=f"voice-{locale}"),
             stt_settings_for=lambda locale: STTSettings(language=locale),
@@ -59,7 +68,7 @@ async def test_an_english_first_turn_switches_the_call_before_its_transcript_goe
         frames_to_send=[first],
         expected_down_frames=[
             LLMUpdateSettingsFrame,
-            LLMMessagesAppendFrame,
+            LLMMessagesTransformFrame,
             TTSUpdateSettingsFrame,
             TranscriptionFrame,
         ],
@@ -68,8 +77,8 @@ async def test_an_english_first_turn_switches_the_call_before_its_transcript_goe
     role, task, voice, transcript = down
     assert isinstance(role, LLMUpdateSettingsFrame)
     assert isinstance(role.delta, LLMSettings) and role.delta.system_instruction == "role en"
-    assert isinstance(task, LLMMessagesAppendFrame)
-    assert task.messages == [{"role": "developer", "content": "task en"}]
+    assert isinstance(task, LLMMessagesTransformFrame)
+    assert task.transform([]) == [{"role": "developer", "content": "task en"}]
     assert task.run_llm is False  # The transcript that follows runs the model.
     assert isinstance(voice, TTSUpdateSettingsFrame)
     assert isinstance(voice.delta, TTSSettings) and voice.delta.voice == "voice-en"
@@ -84,10 +93,10 @@ async def test_the_language_is_locked_once_per_call() -> None:
     switches = _Switches()
     await run_test(
         switches.lock(),
-        frames_to_send=[_final("Hello", Language.EN), _final("Hola", Language.ES)],
+        frames_to_send=[_final("Hello there", Language.EN), _final("Hola, buenas", Language.ES)],
         expected_down_frames=[
             LLMUpdateSettingsFrame,
-            LLMMessagesAppendFrame,
+            LLMMessagesTransformFrame,
             TTSUpdateSettingsFrame,
             TranscriptionFrame,
             TranscriptionFrame,  # The second turn switches nothing back.
@@ -96,6 +105,87 @@ async def test_the_language_is_locked_once_per_call() -> None:
     )
     assert switches.locked == ["en"]
     assert switches.told == ["en"]
+
+
+async def test_a_one_word_turn_switches_without_locking_and_the_first_longer_turn_locks() -> None:
+    # "Hello." gets its reply in English; a longer turn in Spanish then moves the call back and
+    # locks it: a misdetected one-word turn costs one reply, never the whole call.
+    switches = _Switches()
+    with reported_error_codes() as codes:
+        _, up = await run_test(
+            switches.lock(),
+            frames_to_send=[
+                _final("Hello.", Language.EN),
+                _final("Hola, quiero un corte", Language.ES),
+            ],
+            expected_down_frames=[
+                LLMUpdateSettingsFrame,
+                LLMMessagesTransformFrame,
+                TTSUpdateSettingsFrame,
+                TranscriptionFrame,
+                LLMUpdateSettingsFrame,
+                LLMMessagesTransformFrame,
+                TTSUpdateSettingsFrame,
+                TranscriptionFrame,
+            ],
+            expected_up_frames=[STTUpdateSettingsFrame],
+        )
+    assert codes == []  # A short turn is no failure of the detection.
+    assert switches.told == ["en", "es"]
+    assert switches.locked == ["es"]
+    [hints] = up
+    assert isinstance(hints, STTUpdateSettingsFrame)
+    assert isinstance(hints.delta, STTSettings) and hints.delta.language == "es"
+
+
+async def test_a_one_word_turn_in_the_calls_language_changes_nothing() -> None:
+    switches = _Switches()
+    await run_test(
+        switches.lock(),
+        frames_to_send=[_final("Hola.", Language.ES)],
+        expected_down_frames=[TranscriptionFrame],
+        expected_up_frames=[],
+    )
+    assert switches.told == [] and switches.locked == []
+
+
+async def test_the_switch_puts_the_new_task_in_place_of_the_earlier_ones() -> None:
+    switches = _Switches()
+    down, _ = await run_test(
+        switches.lock(),
+        frames_to_send=[_final("I'd like a haircut", Language.EN)],
+        expected_down_frames=[
+            LLMUpdateSettingsFrame,
+            LLMMessagesTransformFrame,
+            TTSUpdateSettingsFrame,
+            TranscriptionFrame,
+        ],
+        expected_up_frames=[STTUpdateSettingsFrame],
+    )
+    task = down[1]
+    assert isinstance(task, LLMMessagesTransformFrame)
+    greeting = ChatCompletionAssistantMessageParam(
+        role="assistant", content="Barbería Ejemplo, buenas tardes."
+    )
+    tools = ChatCompletionDeveloperMessageParam(
+        role="developer", content="Functions available: check_availability."
+    )
+    context = LLMContext(
+        [
+            {"role": "developer", "content": "request task es"},
+            greeting,
+            tools,
+            {"role": "user", "content": "Hola"},
+            {"role": "developer", "content": "which-day task es"},
+        ]
+    )
+    context.transform_messages(task.transform)  # As the user aggregator applies the frame.
+    assert context.get_messages() == [
+        greeting,
+        tools,
+        {"role": "user", "content": "Hola"},
+        {"role": "developer", "content": "task en"},
+    ]
 
 
 async def test_a_first_turn_in_the_calls_language_only_locks_the_speech_to_text() -> None:

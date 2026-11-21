@@ -17,6 +17,7 @@ from pipecat.frames.frames import (
     Frame,
     FunctionCallInProgressFrame,
     FunctionCallResultFrame,
+    InterruptionFrame,
     LLMFullResponseEndFrame,
     LLMFullResponseStartFrame,
     LLMTextFrame,
@@ -175,6 +176,10 @@ class RecordingTextToSpeech(TTSService):
             self._joins_the_last_line = True  # Its speech is the same line of the agent.
         if isinstance(frame, LLMFullResponseStartFrame):
             self._reply_says_something = False
+        elif isinstance(frame, InterruptionFrame):
+            # The caller spoke again: a function called from now on answers their new turn,
+            # never the reply before it (a line said to a greeting).
+            self._counted_model_reply_open = False
         elif isinstance(frame, LLMTextFrame) and frame.text.strip():
             self._reply_says_something = True
         elif isinstance(frame, FunctionCallInProgressFrame):

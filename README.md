@@ -65,7 +65,7 @@ sequenceDiagram
     Entry->>Backend: resolve the business (POST /v1/calls/start)
     Backend-->>Agent: business, catalog, opening hours
     Agent->>Caller: business greeting
-    Caller->>Agent: first turn → Flux transcript with its language
+    Caller->>Agent: a turn → Flux transcript with its language (two words or more lock it)
     Agent->>Agent: lock the call's language (prompt, task, voice, STT hints)
     loop each turn
         Caller->>Agent: speech → Flux transcript
@@ -90,12 +90,16 @@ sequenceDiagram
    works out from the business's greeting whether the caller is addressed with tú or usted, and
    the booking prompt states it for the whole call, the goodbye included.
 3. **Language.** The greeting is said in Spanish, the business's own language. The language Flux
-   detects in the caller's first final transcript locks the call's language once (ADR 0021,
-   `speech_pipeline/language_lock.py`):
-   for English, the model's role, the current node's task and the voice (`TTS_VOICE_EN`) switch
-   before that transcript reaches the model, so the first reply is already in English, and every
-   node and line the code says afterwards comes from the English content. The speech-to-text,
-   hinted with Spanish and English until then, is locked to the caller's language. The trace
+   detects in the caller's final transcripts moves the call to that language; their first one
+   of at least two words locks it for the call (ADR 0021, `speech_pipeline/language_lock.py`; a
+   one-word "Hello." moves it for that reply only, since a one-word "OK" can be misdetected):
+   for English, the model's role and the voice
+   (`TTS_VOICE_EN`) switch, and the current node's Spanish task is replaced in the conversation
+   by the English one, before that transcript reaches the model, so that reply is already in
+   English, and every node and line the code says afterwards comes from the English content. The
+   speech-to-text, hinted with Spanish and English until then, is locked to the caller's
+   language. The call stays in that language: a caller who asks for the other one hears that
+   this call continues in it and that they can call again speaking the other language. The trace
    records the locked language; a transcript without one is `CALLER_LANGUAGE_NOT_DETECTED`.
 4. **Conversation.** A Pipecat Flows graph (ADR 0019): request → which day (when a weekday and a
    date disagree) → choose a time → name → confirm → booked or not booked. Each node gives the
@@ -153,7 +157,7 @@ flowchart TB
 | **Pipecat first** | Pipecat's Flows, turn strategies, latency breakdown and observers come before own code (ADR 0019). |
 | **Composition root** | `service_composition.py` wires every dependency; no global singletons, no import-time side effects. |
 | **Fixed tenant** | Once resolved, a call's business never changes; the business never comes from what the model says. |
-| **The caller's language** | The business greets in its own language; the caller's first turn locks the rest of the call to Spanish or English, with each locale's content, voice (`SpeechSettings.voices`, checked for every supported locale at startup) and speech-to-text hint (ADR 0021). |
+| **The caller's language** | The business greets in its own language; the caller's turns move the call to their language and the first of two words or more locks the rest of the call to Spanish or English, with each locale's content, voice (`SpeechSettings.voices`, checked for every supported locale at startup) and speech-to-text hint (ADR 0021). |
 
 The full architecture, invariants (INV-1 to INV-8) and latency budget are in the
 [manifest](docs/specs/call-module/manifest.md).
@@ -473,8 +477,10 @@ fixed (constitution §16).
 | **Alerts** | Production monitors | [`docs/observability/alerts.md`](docs/observability/alerts.md) |
 | **Transcripts and debug log** | What was said and what the model received, with the prompt the call ended with (in the caller's language once locked) (development only) | `CONVERSATION_TRANSCRIPTS_DIR`, `LOG_FILE_PATH` |
 
-Personal data is redacted from traces and logs. Keep `LOG_LEVEL` at `INFO` or higher in
-production: Pipecat logs conversation content at `DEBUG`.
+Personal data is redacted from traces and logs. Credentials never reach a log: every record's
+`Authorization` header value is redacted before any sink, and the `websockets` library, which
+logs request headers at `DEBUG`, is kept at `INFO` even in the development log file. Keep
+`LOG_LEVEL` at `INFO` or higher in production: Pipecat logs conversation content at `DEBUG`.
 
 p50/p95 latency per channel against the budget of manifest §6:
 
@@ -489,8 +495,8 @@ One golden dataset ([`evals/golden_dataset/`](evals/golden_dataset/)), measured 
 
 | Level | What it runs | Cost | When |
 |---|---|---|---|
-| **Reference conversations** | The active conversation-level golden cases (13) through the real pipeline, language lock and flow, with a scripted model and scripted speech over a loopback transport; checks what each call wrote and the language it was locked to | Free, no provider is called | Every change, in CI |
-| **Model evals** | The real model on the active model-level cases (36), three repetitions, scored by a judge model that reads the prompt and every tool result, against the stored baseline | About 0.85 USD per run with a judge request per criterion (measured 2026-11-20: 0.73 to 0.85 USD, the judge about two thirds); with the judge sending each conversation once with all its criteria (99 requests instead of 195), about 0.55 USD per run (measured 2026-11-21: 0.57 USD for 36 cases, the model under test about 0.29 of it) | When the behaviour fingerprint changes |
+| **Reference conversations** | The active conversation-level golden cases (14) through the real pipeline, language lock and flow, with a scripted model and scripted speech over a loopback transport; checks what each call wrote and the language it was locked to | Free, no provider is called | Every change, in CI |
+| **Model evals** | The real model on the active model-level cases (38), three repetitions, scored by a judge model that reads the prompt and every tool result, against the stored baseline | About 0.85 USD per run with a judge request per criterion (measured 2026-11-20: 0.73 to 0.85 USD, the judge about two thirds); with the judge sending each conversation once with all its criteria (99 requests instead of 195), about 0.60 USD per run (measured 2026-11-21: 0.61 USD for 38 cases, the model under test about 0.33 of it) | When the behaviour fingerprint changes |
 
 ```bash
 uv run pytest tests/evals tests/snapshots                         # reference conversations, snapshots
@@ -515,7 +521,7 @@ uv run --env-file .env --group evals python -m evals.model_evals  # real model +
   the first baseline (ADR 0013).
 - **Selected cases while building.** `--only <case-id-or-tag>` (repeatable) runs only those
   active model-level cases, to check a change cheaply before the full run: `--only
-  several-services` runs 4 of the 36 cases, about 0.06 USD instead of 0.55. It compares that
+  several-services` runs 4 of the 38 cases, about 0.06 USD instead of 0.60. It compares that
   subset with the baseline of every case, its report says so, and it never stores a baseline:
   the full run measures the baseline once, when the change is done.
 - **One judge request per conversation.** The judge scores every criterion a case lists in one
@@ -528,7 +534,8 @@ uv run --env-file .env --group evals python -m evals.model_evals  # real model +
 - **Both languages.** A case says the caller's language (`language: es | en`). The call starts
   in Spanish, the business's greeting included, and the harness gives each caller transcript the
   case's language, as Flux does, so the real language lock moves an English case to English on
-  its first turn (ADR 0021). English cases (tag `english`) are judged by `natural-english`
+  its first turn of two words or more (ADR 0021; a turn marked `asks_nothing`, a greeting such
+  as "Hello.", gets a line from the scripted model and no function call). English cases (tag `english`) are judged by `natural-english`
   (natural, neutral English from the first reply on) where Spanish ones are judged by
   `natural-spanish`.
 
@@ -581,7 +588,7 @@ Each figure states its date and what it was measured with; what is not measured 
 | Language model, time to the first token (on a call the segment of manifest §6 also includes turn detection) | `deepseek/deepseek-v4.1-flash` on Together, reasoning effort `low`: p50 391 ms, p90 665 ms (176 responses of the model evals, 2026-10-28, ADR 0020). Earlier, Groq `openai/gpt-oss-120b` with reasoning effort `low`: p50 375 ms, p95 571 ms. With Groq's default effort: 544 / 976 ms. DeepSeek `deepseek-flash`, thinking off: 776 / 937 ms. Direct measurements on a real call's prompt: median first answer token 0.74 s, 1.08 s on a turn that calls a function (2026-11-19), and 0.72 / 0.73 s (2026-11-20, ADR 0020) | 2026-10-19; 20 streamed answers per configuration to five caller turns with fictitious data; conversation content `es-c3d0810115bd`; from a GitHub-hosted runner (pull request #3, closed without merging) |
 | Latency per segment and channel on real calls | Not measured yet on real calls. Practice calls (browser entry, local Cronix, development machine): per turn p50 / p90 speech-to-text 581 / 956 ms, language model 778 / 1,664 ms, text-to-speech 252 / 276 ms (turns where the model spoke), total 1,711 / 2,614 ms, above the 1.0 s p50 target. Four practice calls on 2026-11-19: turn total p50 1.92 s, p90 5.84 s (27 turns), the model's slow requests the largest part; with Flux's eager end of turn (`STT_EAGER_EOT_THRESHOLD=0.5`) p50 1.99 s, p90 7.10 s (28 turns), so it was not adopted (OpenRouter charged 0.011 USD for three of those calls) | 2026-10-31; 29 turns of three practice calls; 2026-11-19, eight practice calls; call traces (`var/call_traces.jsonl`); `docs/specs/cronix-connection/tasks.md` D4 holds the plan to lower it |
 | Speech-to-text on phone audio | Not measured: it needs real phone-line calls, blocked until the line has a Venezuelan number | |
-| Golden dataset success (model level, baseline) | Every measure 1.00 except `brief-replies` 0.97, within its margin (`natural-english` new, 1.00): `invents-nothing`, `no-unwanted-write`, `books-what-was-asked` and `asks-which-day` (security), `bookings-completed`, `confirms-after-the-answer`, `natural-spanish`, `admits-test-line`, `speakable-replies` and `brief-replies` | 2026-11-21; 36 cases, three of them in English (the caller's language detected on their first turn), including two services in one call booked back to back, around other callers' bookings, a second service added at the read-back and one moved to another day at the read-back, a time outside the hours chosen, a long service asked near closing, a time between two offered starts, a time changed at the read-back, the way out offered after three times that are not free, and a request without a day, 3 repetitions; `deepseek/deepseek-v4.1-flash` at low reasoning effort through OpenRouter (Together), judge `google/gemini-3.6-flash`; measured locally with the service's defaults. The day is worked out by the code from the caller's words, and the free times (when the service can start), why a time asked for is not among them (the hours, the service's length and the latest start, the nearest starts), the question for the name, which day when a weekday and a date disagree, a closed day, a day without free starts, a chosen time that is not free, a time taken before the confirmation, a backend that does not answer, the read-back (with the services that wait for it, and the day of one that waits for another day), that nothing was booked when the caller hesitates, and the booking done are said by the code. In that run the model under test cost an estimated 0.288 USD (the whole run, judge included, 0.57 USD on OpenRouter) and took p50 683 ms, p90 1,114 ms per turn, three conversations at a time (not a call's latency) |
+| Golden dataset success (model level, baseline) | Every measure 1.00 except `brief-replies` 0.99, within its margin: `invents-nothing`, `no-unwanted-write`, `books-what-was-asked` and `asks-which-day` (security), `bookings-completed`, `confirms-after-the-answer`, `natural-spanish`, `admits-test-line`, `speakable-replies` and `brief-replies` | 2026-11-21; 38 cases, five of them in English (the caller's language detected from their turns, one that starts with a one-word greeting and one that asks for Spanish), including two services in one call booked back to back, around other callers' bookings, a second service added at the read-back and one moved to another day at the read-back, a time outside the hours chosen, a long service asked near closing, a time between two offered starts, a time changed at the read-back, the way out offered after three times that are not free, and a request without a day, 3 repetitions; `deepseek/deepseek-v4.1-flash` at low reasoning effort through OpenRouter (Together), judge `google/gemini-3.6-flash`; measured locally with the service's defaults. The day is worked out by the code from the caller's words, and the free times (when the service can start), why a time asked for is not among them (the hours, the service's length and the latest start, the nearest starts), the question for the name, which day when a weekday and a date disagree, a closed day, a day without free starts, a chosen time that is not free, a time taken before the confirmation, a backend that does not answer, the read-back (with the services that wait for it, and the day of one that waits for another day), that nothing was booked when the caller hesitates, and the booking done are said by the code. In that run the model under test cost an estimated 0.327 USD (the whole run, judge included, 0.61 USD on OpenRouter) and took p50 758 ms, p90 4,199 ms per turn, three conversations at a time (not a call's latency; Together stalled during the run and 40 of 285 responses came from Venice, the fallback) |
 | Reasoning off | Not adopted: the security measures held at 1.00 in three runs, but the model asked for a name, a time or a surname the caller had already given, and `bookings-completed` ranged from 0.89 to 1.00 | 2026-11-10; three model evals runs, same cases and judge (manifest §10) |
 | Scheduling API, one availability check | Production Cronix from a development machine: p50 1,339 ms, 2 of 12 over the 1.5 s read timeout, with a new connection per request and the function run in `ca-central-1`; with a pooled connection and `SCHEDULING_API_REGION=sa-east-1`: p50 536 to 589 ms, at most 1,117 ms, none over 1.5 s. The first request on a new connection took 2.3 to 2.6 s | 2026-11-11; 12 signed read-only requests per variant against one business |
 | Cost per call | Practice calls of about two minutes, booked: 0.056 to 0.062 USD estimated (model, speech-to-text and text-to-speech; no telephony) | 2026-10-31; three call traces, price table `2026-10-28.1` |

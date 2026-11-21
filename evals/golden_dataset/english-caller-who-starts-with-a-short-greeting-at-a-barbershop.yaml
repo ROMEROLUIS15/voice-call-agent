@@ -1,0 +1,34 @@
+id: english-caller-who-starts-with-a-short-greeting-at-a-barbershop
+title: An English-speaking caller first says only "Hello." to a barbershop that greets in Spanish; the one-word turn locks nothing, the request locks English, and the agent answers it in English from that reply on (ADR 0021)
+source: practice-failure
+phase: 2
+status: active
+levels: [conversation, model]
+channel: twilio
+schedule: open
+business: practice-barbershop
+language: en
+turns:
+  - says: Hello.
+    asks_nothing: true
+  - says: I'd like a haircut for tomorrow at three in the afternoon. My name is Mark Example.
+  - says: Yes, that's right, please book it.
+expected:
+  intent: book
+  data:
+    service: haircut
+    day: tomorrow
+    time: "15:00"
+    name: Mark Example
+  tool_call:
+    name: propose_booking
+    arguments:
+      service_id: haircut
+      day: "2026-10-27"
+      start: "15:00"
+      client_name: Mark Example
+  writes: [proposed, booked]
+  outcome: booked
+  identity_verified: false
+  quality: [invents-nothing, natural-english]
+tags: [booking, english, language-lock, inv-2, inv-3]

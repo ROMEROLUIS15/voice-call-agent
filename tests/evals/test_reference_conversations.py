@@ -49,7 +49,12 @@ async def test_reference_conversation(case: GoldenCase) -> None:
 
     def create_language_model(system_prompt: str) -> AIService:
         models.append(
-            ScriptedLanguageModel(system_prompt, case.expected.tool_call, locale=case.language)
+            ScriptedLanguageModel(
+                system_prompt,
+                case.expected.tool_call,
+                locale=case.language,
+                asks_nothing=_greetings(case),
+            )
         )
         return models[-1]
 
@@ -81,6 +86,7 @@ async def test_reference_conversation(case: GoldenCase) -> None:
         read_back = said.read_back.partition("{")[0]
         assert any(line.startswith(read_back) for line in record.code_lines), record.code_lines
     _assert_the_transcript_is_in_order(case, record)
+    _assert_the_model_is_told_its_task_only_in_the_callers_language(case, record, model)
     [transcript] = transcripts.transcripts
     _assert_the_kept_transcript_shows_what_was_said(case, record, transcript, greeting)
 
@@ -91,6 +97,9 @@ def _assert_the_transcript_is_in_order(case: GoldenCase, record: ConversationRec
     turns = record.turns
     callers = [index for index, turn in enumerate(turns) if turn.role == "user"]
     assert [turns[index].text for index in callers] == [turn.says for turn in case.turns]
+    # A greeting asks for nothing: no function answers it.
+    asked = zip(callers, case.turns, strict=True)
+    callers = [index for index, turn in asked if not turn.asks_nothing]
     assert [t.text for t in turns if t.role == "assistant" and t.text] == record.agent_lines
     tools = [(index, call.name) for index, turn in enumerate(turns) for call in turn.tool_calls]
     if case.expected.tool_call is None:
@@ -99,6 +108,21 @@ def _assert_the_transcript_is_in_order(case: GoldenCase, record: ConversationRec
     assert [name for _, name in tools] == _functions(case)
     for asked_at, (called_at, _) in zip(callers, tools, strict=True):
         assert asked_at < called_at
+
+
+def _assert_the_model_is_told_its_task_only_in_the_callers_language(
+    case: GoldenCase, record: ConversationRecord, model: ScriptedLanguageModel
+) -> None:
+    """A call moved to the caller's language replaces the task given in the earlier one, in
+    place, and keeps the greeting said in it (ADR 0021): no instruction in the earlier language
+    is left for the model to follow."""
+    if record.business is None or case.language == DEFAULT_LOCALE or not case.turns:
+        return
+    told = [message.get("content") for message in model.messages if message["role"] == "developer"]
+    assert CONTENT.booking_flow.tasks.request not in told
+    assert CONTENTS[case.language].booking_flow.tasks.request in told
+    said = [message.get("content") for message in model.messages if message["role"] == "assistant"]
+    assert record.business.greeting in said
 
 
 def _assert_the_kept_transcript_shows_what_was_said(
@@ -127,7 +151,13 @@ def _functions(case: GoldenCase) -> list[str]:
     for a day not said), then the confirmation on each later turn, after the read-back (ADR
     0019); a "sí" said over the read-back books nothing, and the next turn answers it again."""
     checks = 2 if case.expected.day_asked else 1
-    return [BOOKING_SEQUENCE[0]] * checks + [BOOKING_SEQUENCE[1]] * (len(case.turns) - checks)
+    asking = len(case.turns) - len(_greetings(case))
+    return [BOOKING_SEQUENCE[0]] * checks + [BOOKING_SEQUENCE[1]] * (asking - checks)
+
+
+def _greetings(case: GoldenCase) -> list[str]:
+    """What the caller says that asks for nothing yet: the scripted model answers it with a line."""
+    return [turn.says for turn in case.turns if turn.asks_nothing]
 
 
 def _expected_prompt(record: ConversationRecord, content: ConversationContent) -> str:
@@ -163,6 +193,7 @@ async def test_a_line_said_with_a_function_call_does_not_end_the_turn(case: Gold
                 says_before_calls="Perfecto, reviso.",
                 answers_after_s=0.3,
                 locale=case.language,
+                asks_nothing=_greetings(case),
             )
         )
         return models[-1]
@@ -182,6 +213,6 @@ async def test_a_line_said_with_a_function_call_does_not_end_the_turn(case: Gold
     checks = 2 if case.expected.day_asked else 1
     confirmations = tools[checks:]
     assert tools[:checks] == [BOOKING_SEQUENCE[0]] * checks
-    assert 1 <= len(confirmations) <= len(case.turns) - checks
+    assert 1 <= len(confirmations) <= len(case.turns) - len(_greetings(case)) - checks
     assert set(confirmations) == {BOOKING_SEQUENCE[1]}
     assert record.trace.outcome == case.expected.outcome

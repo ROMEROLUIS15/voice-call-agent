@@ -53,3 +53,24 @@ def test_the_development_log_file_keeps_its_own_level(tmp_path: Path) -> None:
     logger.complete()  # The file is written from a background thread.
     logger.remove()
     assert "node set" in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.usefixtures("restore_standard_logging")
+def test_a_credential_never_reaches_a_sink(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "service.log"
+    configure_logging(
+        LogSettings(level="DEBUG", output_format=LogFormat.TEXT, file_path=path, file_level="DEBUG")
+    )
+    # The websockets client logs each request header at DEBUG, the speech provider's key included.
+    logging.getLogger("websockets.client").debug("> Authorization: Token abc123")
+    logging.getLogger("websockets").debug("> %s: %s", "Authorization", "Token abc123")
+    logging.getLogger("a.library").info("headers {'Authorization': 'Bearer abc123'}")
+    logger.debug("> Authorization: Basic abc123")
+    logger.complete()  # The file is written from a background thread.
+    logger.remove()
+    written = path.read_text(encoding="utf-8") + capsys.readouterr().err
+    assert "abc123" not in written
+    assert "'source_logger': 'websockets" not in written  # Its debug lines are never built.
+    assert "'Authorization': 'Bearer <redacted>'" in written  # The record stays, its key does not.
