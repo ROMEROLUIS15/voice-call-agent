@@ -77,4 +77,6 @@ def _attributes(trace: CallTrace) -> dict[str, str]:
         "llm_model": services.llm_model,
         "stt_model": services.stt_model,
         "tts_voice": services.tts_voice,
+        # The caller's language, locked on their first turn (ADR 0021).
+        "locked_locale": trace.locked_locale or "unlocked",
     }

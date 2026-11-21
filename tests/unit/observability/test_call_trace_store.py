@@ -70,5 +70,24 @@ async def test_each_scheduling_request_is_a_span_and_a_metric(
     assert metric["attributes"]["operation"]["value"] == "availability"
 
 
+async def test_sentry_carries_the_language_the_call_was_locked_to(
+    sentry_capture: CapturingTransport,
+) -> None:
+    english = make_call_trace(totals=(900,), call_id="CA-en").model_copy(
+        update={"locked_locale": "en"}
+    )
+    await SentryCallTraceSink().write(english)
+    await SentryCallTraceSink().write(make_call_trace(call_id="CA-silent"))  # Never locked.
+
+    locked = {
+        t["tags"]["call_id"]: t["tags"]["locked_locale"]
+        for t in sentry_capture.items("transaction")
+    }
+    assert locked == {"CA-en": "en", "CA-silent": "unlocked"}
+    metrics = [m for batch in sentry_capture.items("trace_metric") for m in batch["items"]]
+    [latency] = [m for m in metrics if m["name"] == "voice.latency.total"]
+    assert latency["attributes"]["locked_locale"]["value"] == "en"
+
+
 async def test_sentry_sink_is_silent_without_a_client() -> None:
     await SentryCallTraceSink().write(make_call_trace())  # No DSN configured: no error, no-op.

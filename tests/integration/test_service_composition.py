@@ -1,5 +1,7 @@
 """The composition root wires every real component without touching the network."""
 
+import pytest
+
 from tests.settings_factory import make_service_settings
 from voice_call_agent.adapters.cronix_scheduling_api.cronix_backend import CronixSchedulingBackend
 from voice_call_agent.call_transports.twilio_media_streams.call_termination import (
@@ -11,6 +13,8 @@ from voice_call_agent.call_transports.whatsapp_calling.call_acceptance import (
 from voice_call_agent.practice_schedule.in_memory_schedule import InMemorySchedule
 from voice_call_agent.practice_schedule.practice_catalog import load_practice_catalog
 from voice_call_agent.service_composition import compose_service
+from voice_call_agent.settings.sections import SpeechSettings
+from voice_call_agent.settings.settings_errors import IncompleteSettingsError
 from voice_call_agent.speech_pipeline.conversation_runner import PipecatConversationRunner
 
 
@@ -78,3 +82,13 @@ def test_an_api_backend_offers_the_configured_practice_lines() -> None:
     assert [(line.number, line.business_name) for line in components.practice_lines] == [
         ("+13055550101", "Barbería Local")
     ]
+
+
+def test_a_supported_locale_without_a_voice_stops_the_service_at_startup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A call switched to that locale would otherwise fail mid-call, on the caller's first turn."""
+    only_spanish = property(lambda speech: {"es": speech.tts_voice})
+    monkeypatch.setattr(SpeechSettings, "voices", only_spanish)
+    with pytest.raises(IncompleteSettingsError, match="en"):
+        compose_service(make_service_settings())

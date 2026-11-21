@@ -11,14 +11,20 @@ from evals.conversation_harness.schedule_conditions import HARNESS_NOW
 from evals.conversation_harness.scripted_language_model import ScriptedLanguageModel
 from evals.golden_cases import EvalLevel, GoldenCase, load_golden_dataset, runnable_cases
 from voice_call_agent.conversation_content.business_briefing import booking_prompt
-from voice_call_agent.conversation_content.content_loader import load_conversation_content
+from voice_call_agent.conversation_content.content_loader import (
+    DEFAULT_LOCALE,
+    ConversationContent,
+    load_supported_contents,
+)
 from voice_call_agent.observability.call_trace import ServiceVersions
 from voice_call_agent.observability.conversation_transcript import ConversationTranscript
 
 CASES = runnable_cases(load_golden_dataset(), EvalLevel.CONVERSATION)
 BOOKING_SEQUENCE = ("check_availability", "confirm_booking")
 """Every golden booking says the name with the request: the check proposes at once."""
-CONTENT = load_conversation_content()
+CONTENTS = load_supported_contents()
+CONTENT = CONTENTS[DEFAULT_LOCALE]
+"""The call starts in it, the business's greeting included, whatever the caller speaks."""
 SCRIPTED_SERVICES = ServiceVersions(
     prompt_version=CONTENT.version,
     locale=CONTENT.locale,
@@ -42,13 +48,15 @@ async def test_reference_conversation(case: GoldenCase) -> None:
     models: list[ScriptedLanguageModel] = []
 
     def create_language_model(system_prompt: str) -> AIService:
-        models.append(ScriptedLanguageModel(system_prompt, case.expected.tool_call))
+        models.append(
+            ScriptedLanguageModel(system_prompt, case.expected.tool_call, locale=case.language)
+        )
         return models[-1]
 
     transcripts = _RecordingTranscriptSink()
     record = await hold_conversation(
         case,
-        content=CONTENT,
+        contents=CONTENTS,
         services=SCRIPTED_SERVICES,
         create_language_model=create_language_model,
         transcript_sink=transcripts,
@@ -57,12 +65,21 @@ async def test_reference_conversation(case: GoldenCase) -> None:
     greeting = record.business.greeting if record.business else CONTENT.greeting
     assert conversation_failures(case, record, greeting) == []
     [model] = models
-    assert model.system_prompt == _expected_prompt(record) == record.system_prompt
+    said = CONTENTS[case.language]
+    # The call starts in Spanish; the caller's first turn locks theirs, and the model is told
+    # the prompt in it from then on (ADR 0021); a caller who never speaks locks nothing.
+    assert record.trace.locked_locale == (case.language if case.turns else None)
+    assert model.system_prompt == _expected_prompt(record, CONTENT)
+    assert record.system_prompt == _expected_prompt(record, said)
     # The model hears every caller turn, in order, whatever the agent was saying.
     assert model.caller_messages == [turn.says for turn in case.turns]
     assert record.trace.services.prompt_version == CONTENT.version
-    # The read-back and its question are one line of the code, never a reply of the model's.
-    assert not any("¿Está bien así?" in reply for reply in record.model_replies)
+    # The read-back and its question are one line of the code, in the caller's language, never
+    # a reply of the model's.
+    assert not any(said.read_back_question in reply for reply in record.model_replies)
+    if case.expected.tool_call is not None:
+        read_back = said.read_back.partition("{")[0]
+        assert any(line.startswith(read_back) for line in record.code_lines), record.code_lines
     _assert_the_transcript_is_in_order(case, record)
     [transcript] = transcripts.transcripts
     _assert_the_kept_transcript_shows_what_was_said(case, record, transcript, greeting)
@@ -113,12 +130,13 @@ def _functions(case: GoldenCase) -> list[str]:
     return [BOOKING_SEQUENCE[0]] * checks + [BOOKING_SEQUENCE[1]] * (len(case.turns) - checks)
 
 
-def _expected_prompt(record: ConversationRecord) -> str:
-    """The booking prompt of the business the call resolved, or the one that books nothing."""
+def _expected_prompt(record: ConversationRecord, content: ConversationContent) -> str:
+    """The booking prompt of the business the call resolved, or the one that books nothing, in
+    `content`'s locale."""
     if record.business is None:
-        return CONTENT.system_prompt
+        return content.system_prompt
     today = HARNESS_NOW.astimezone(ZoneInfo(record.business.timezone)).date()
-    return booking_prompt(CONTENT, record.business, today)
+    return booking_prompt(content, record.business, today)
 
 
 def test_the_conversation_level_covers_greeting_interruption_identity_and_booking() -> None:
@@ -144,13 +162,14 @@ async def test_a_line_said_with_a_function_call_does_not_end_the_turn(case: Gold
                 case.expected.tool_call,
                 says_before_calls="Perfecto, reviso.",
                 answers_after_s=0.3,
+                locale=case.language,
             )
         )
         return models[-1]
 
     record = await hold_conversation(
         case,
-        content=CONTENT,
+        contents=CONTENTS,
         services=SCRIPTED_SERVICES,
         create_language_model=create_language_model,
     )

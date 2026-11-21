@@ -1,6 +1,6 @@
 """Factories of Deepgram's Flux speech-to-text and Aura-2 text-to-speech services."""
 
-from collections.abc import AsyncGenerator, Callable, Sequence
+from collections.abc import AsyncGenerator, Callable, Collection, Sequence
 
 from pipecat.frames.frames import Frame
 from pipecat.services.deepgram.flux.stt import DeepgramFluxSTTService
@@ -11,6 +11,7 @@ from pipecat.services.tts_service import TTSService
 from pipecat.transcriptions.language import Language
 
 from voice_call_agent.settings.sections import SpeechSettings
+from voice_call_agent.settings.settings_errors import IncompleteSettingsError
 from voice_call_agent.speech_pipeline.spoken_text import SPOKEN_TEXT_TRANSFORMS
 
 
@@ -84,9 +85,14 @@ def aura_tts_factory(settings: SpeechSettings) -> Callable[[], TTSService]:
     return create
 
 
-def aura_voice_for(settings: SpeechSettings) -> Callable[[str], TTSSettings]:
-    """The Aura-2 voice of each locale, which sets the language it speaks."""
-    voices = {"es": settings.tts_voice, "en": settings.tts_voice_en}
+def aura_voice_for(
+    settings: SpeechSettings, locales: Collection[str]
+) -> Callable[[str], TTSSettings]:
+    """The Aura-2 voice of each of `locales`, which sets the language it speaks. A locale
+    without a voice fails here, when the service starts, not when a call switches to it."""
+    voices = settings.voices
+    if missing := sorted(set(locales) - voices.keys()):
+        raise IncompleteSettingsError(f"No text-to-speech voice for the locales {missing}")
 
     def voice_for(locale: str) -> TTSSettings:
         return DeepgramTTSService.Settings(voice=voices[locale])

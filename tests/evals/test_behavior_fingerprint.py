@@ -20,6 +20,10 @@ from evals.eval_baseline import (
 )
 from evals.model_evals import EXIT_CANNOT_RUN, EXIT_OK, record_unmeasured_fingerprint
 from tests.evals.eval_runs_factory import MEASURED_AT
+from voice_call_agent.conversation_content.content_loader import (
+    ConversationContent,
+    load_conversation_content,
+)
 from voice_call_agent.practice_schedule.practice_catalog import load_practice_catalog
 
 REGENERATE = (
@@ -53,6 +57,21 @@ def test_the_numbers_that_reach_a_business_do_not_change_the_fingerprint(
     before = behavior_inputs()["practice_businesses"]
     monkeypatch.setattr(behavior_fingerprint_module, "load_practice_catalog", lambda: renumbered)
     assert behavior_inputs()["practice_businesses"] == before
+
+
+def test_the_english_content_changes_the_fingerprint(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A call moves to the caller's language (ADR 0021): every supported locale's content shapes
+    what the model is told, not only the default one's."""
+    before = behavior_inputs()["conversation_content"]
+
+    def edited(locale: str = "es") -> ConversationContent:
+        content = load_conversation_content(locale)
+        if locale != "en":
+            return content
+        return content.model_copy(update={"greeting": f"{content.greeting} Edited."})
+
+    monkeypatch.setattr(behavior_fingerprint_module, "load_conversation_content", edited)
+    assert behavior_inputs()["conversation_content"] != before
 
 
 def test_the_language_model_input_names_the_provider_and_the_model() -> None:

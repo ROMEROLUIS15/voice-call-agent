@@ -110,5 +110,29 @@ QUALITY_CRITERIA: dict[str, QualityCriterion] = {
                 "it says is true is another criterion, not this one.",
             ),
         ),
+        QualityCriterion(
+            id="natural-english",
+            kind=MetricKind.QUALITY,
+            criteria=(
+                "The assistant answers in natural, neutral English, warmly and politely, from its "
+                "first reply to the caller on, and each reply responds to what the caller has just "
+                "said; the business's greeting may be in Spanish, as the business greets in its "
+                "own language."
+            ),
+            steps=(
+                "Leave out the business's greeting, the assistant's first turn: it may be in "
+                "Spanish.",
+                "Check that every later turn of the assistant that says something is in natural, "
+                "neutral English, without slang, from its first reply to the caller on.",
+                "Check that it is warm and polite.",
+                "Check that each of its turns responds to what the caller has just said.",
+                "Judge only the language, the tone and whether each turn responds: whether what "
+                "it says is true is another criterion, not this one.",
+            ),
+        ),
     )
 }
+
+LANGUAGE_CRITERIA = {"es": "natural-spanish", "en": "natural-english"}
+"""The criterion that judges the agent's language in a case of each language: a case lists only
+its own language's."""

@@ -29,8 +29,9 @@ from voice_call_agent.call_transports.whatsapp_calling.call_acceptance import (
 )
 from voice_call_agent.conversation_content.content_loader import (
     DEFAULT_LOCALE,
+    SUPPORTED_LOCALES,
     ConversationContent,
-    load_conversation_content,
+    load_supported_contents,
 )
 from voice_call_agent.http_hardening.request_rate_limit import build_rate_limiter
 from voice_call_agent.observability.call_trace import ServiceVersions
@@ -53,13 +54,10 @@ from voice_call_agent.settings.service_settings import ServiceSettings
 from voice_call_agent.speech_pipeline.conversation_runner import PipecatConversationRunner
 from voice_call_agent.speech_pipeline.pipeline_assembly import SpeechServiceFactories
 
-SUPPORTED_LOCALES = ("es", "en")
-"""The languages a call can be held in: the caller's first turn picks one (`language_lock`)."""
-
 
 def compose_service(settings: ServiceSettings) -> ServiceComponents:
     """Build every dependency of the service from its settings."""
-    contents = {locale: load_conversation_content(locale) for locale in SUPPORTED_LOCALES}
+    contents = load_supported_contents()
     content = contents[DEFAULT_LOCALE]
     speech = settings.speech()
     language_model = select_language_model(settings.language_model())
@@ -113,7 +111,7 @@ def _speech_factories(
         create_language_model=create_language_model,
         create_tts=aura_tts_factory(speech),
         create_vad=SileroVADAnalyzer,
-        tts_settings_for=aura_voice_for(speech),
+        tts_settings_for=aura_voice_for(speech, SUPPORTED_LOCALES),
         stt_settings_for=flux_language_lock,
     )
 

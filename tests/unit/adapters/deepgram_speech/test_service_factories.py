@@ -19,8 +19,10 @@ from voice_call_agent.adapters.deepgram_speech.service_factories import (
     flux_language_lock,
     flux_stt_factory,
 )
+from voice_call_agent.conversation_content.content_loader import SUPPORTED_LOCALES
 from voice_call_agent.observability.pipeline_observers import UsageObserver
 from voice_call_agent.settings.sections import SpeechSettings
+from voice_call_agent.settings.settings_errors import IncompleteSettingsError
 
 SETTINGS = SpeechSettings(
     deepgram_api_key=SecretStr("key"),
@@ -75,9 +77,15 @@ def test_a_locked_call_hints_flux_with_only_the_callers_language() -> None:
 
 
 def test_each_locale_speaks_with_its_configured_voice() -> None:
-    voice_for = aura_voice_for(SETTINGS)
+    voice_for = aura_voice_for(SETTINGS, SUPPORTED_LOCALES)
     assert voice_for("en") == DeepgramTTSSettings(voice="aura-2-helena-en")
     assert voice_for("es") == DeepgramTTSSettings(voice="aura-2-selena-es")
+
+
+def test_a_locale_without_a_voice_fails_when_the_voices_are_built() -> None:
+    """At startup, not when a caller's first turn switches to it."""
+    with pytest.raises(IncompleteSettingsError, match="fr"):
+        aura_voice_for(SETTINGS, ("es", "en", "fr"))
 
 
 def test_aura_uses_the_configured_voice() -> None:
