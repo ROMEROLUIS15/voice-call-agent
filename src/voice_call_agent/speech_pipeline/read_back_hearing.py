@@ -29,15 +29,27 @@ class ReadBackHearing(BaseObserver):
         self._queued = False
         self._playing = False
         self._spoken_over = False
+        self._over_from_start = False
         self._caller_speaking = False
 
     def arm(self) -> None:
         """A read-back is queued: it is heard only if it plays to its end uninterrupted."""
         self._queued, self._playing, self._spoken_over = True, False, False
+        self._over_from_start = False
 
     def heard(self) -> bool:
         """The caller heard the last read-back whole (true while there was none)."""
-        return not self._queued and not self._spoken_over
+        return self.missed() is None
+
+    def missed(self) -> str | None:
+        """Why the caller did not hear the last read-back whole: it never started playing
+        (`not_played`), they were already speaking when it started (`caller_was_speaking`) or
+        they spoke while it played (`spoken_over`); `None` when they heard it."""
+        if self._queued:
+            return "not_played"
+        if self._spoken_over:
+            return "caller_was_speaking" if self._over_from_start else "spoken_over"
+        return None
 
     async def on_push_frame(self, data: FramePushed) -> None:
         frame = data.frame
@@ -45,7 +57,7 @@ class ReadBackHearing(BaseObserver):
             # A caller still talking when it starts (their turn went on while the proposal was
             # being made) speaks over it from its first word.
             self._queued, self._playing = False, True
-            self._spoken_over = self._caller_speaking
+            self._spoken_over = self._over_from_start = self._caller_speaking
         elif isinstance(frame, UserStartedSpeakingFrame):
             self._caller_speaking = True
             self._spoken_over = self._spoken_over or self._playing

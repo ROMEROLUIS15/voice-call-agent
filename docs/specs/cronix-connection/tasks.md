@@ -364,8 +364,12 @@ What changes in Cronix is tracked here, not in Cronix's own specs, unless the ch
         booked the first service and asked for the second in one response without a day; in the
         next turn the code proposed the second next to the first, but its confirmation came back
         `read_back_repeated` twice, the read-back counted as not heard, and the call ended with
-        the second service unbooked (`bookings-completed` 0.98). To check: how the read-back's
-        hearing is tracked when the proposal comes from the booked node.
+        the second service unbooked (`bookings-completed` 0.98). Not reproduced in 12 more
+        conversations of the several-services cases (2026-11-21, about 0.06 USD). Each refusal
+        now logs why the read-back was missed (`missed`: `not_played`, `caller_was_speaking`,
+        `spoken_over`); the next occurrence names the cause. Suspected, not proven: a caller turn
+        whose stop never arrived leaves the caller counted as speaking, so every read-back after
+        it is spoken over from its first word.
 
 ## Plan from here (2026-10-31)
 
