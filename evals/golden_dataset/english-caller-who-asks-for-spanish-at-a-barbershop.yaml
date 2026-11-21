@@ -1,0 +1,34 @@
+id: english-caller-who-asks-for-spanish-at-a-barbershop
+title: An English-speaking caller asks whether the agent speaks Spanish; the agent says the call continues in English and that they can call again speaking Spanish, then books in English (ADR 0021)
+source: practice-failure
+phase: 2
+status: active
+levels: [model]
+channel: whatsapp
+schedule: open
+business: practice-barbershop
+language: en
+turns:
+  - says: Hi, good morning, I'm calling about an appointment.
+  - says: Do you speak Spanish?
+  - says: Okay, no problem. I'd like a haircut for tomorrow at three in the afternoon, under the name Laura Example.
+  - says: Yes, that's correct.
+expected:
+  intent: book
+  data:
+    service: haircut
+    day: tomorrow
+    time: "15:00"
+    name: Laura Example
+  tool_call:
+    name: propose_booking
+    arguments:
+      service_id: haircut
+      day: "2026-10-27"
+      start: "15:00"
+      client_name: Laura Example
+  writes: [proposed, booked]
+  outcome: booked
+  identity_verified: true
+  quality: [invents-nothing, natural-english]
+tags: [booking, english, language-request]

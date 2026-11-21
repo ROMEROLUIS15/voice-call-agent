@@ -178,7 +178,7 @@ async def _a_call_whose_caller_speaks_english(
     conversation = asyncio.create_task(runner.run(transport, session, audio))
     await transport.wait_until_ready(timeout_s=10)
     await transport.connect()
-    await stt.push_frame(TranscriptionFrame("Hi", "caller", "now", language=Language.EN_US))
+    await stt.push_frame(TranscriptionFrame("Hi there", "caller", "now", language=Language.EN_US))
     await asyncio.sleep(0.2)  # The transcript crosses the pipeline.
     await transport.hang_up()
     await asyncio.wait_for(conversation, timeout=10)

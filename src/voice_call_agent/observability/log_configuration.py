@@ -2,12 +2,22 @@
 
 import logging
 import sys
+from typing import TYPE_CHECKING
 
 from loguru import logger
 
+from voice_call_agent.observability.personal_data_redaction import redact_credentials
 from voice_call_agent.settings.sections import LogFormat, LogSettings
 
+if TYPE_CHECKING:
+    from loguru import Record
+
 _TEXT_FORMAT = "{time:YYYY-MM-DD HH:mm:ss.SSS} | {level: <8} | {name} | {message} | {extra}"
+
+_QUIET_BELOW_INFO = ("websockets",)
+"""Libraries whose debug records carry credentials: the websockets client (and its protocol)
+logs every request header at DEBUG, the speech provider's `Authorization` key included. They are
+never built below INFO, whatever the sinks' level."""
 
 
 class StandardLoggingBridge(logging.Handler):
@@ -31,10 +41,14 @@ def configure_logging(settings: LogSettings) -> None:
     practice call back afterwards; written from a background thread (`enqueue`), never on the
     event loop, and rotated.
 
+    Every record goes through `redact_credentials` before any sink, and the libraries that log
+    request headers below INFO are kept at INFO (`_QUIET_BELOW_INFO`).
+
     `diagnose=False` keeps loguru from printing variable values in tracebacks, which could
     otherwise expose secrets or personal data.
     """
     logger.remove()
+    logger.configure(patcher=_without_credentials)
     serialize = settings.output_format is LogFormat.JSON
     logger.add(
         sys.stderr,
@@ -58,3 +72,10 @@ def configure_logging(settings: LogSettings) -> None:
             diagnose=False,
         )
     logging.basicConfig(handlers=[StandardLoggingBridge()], level=0, force=True)
+    for name in _QUIET_BELOW_INFO:
+        logging.getLogger(name).setLevel(logging.INFO)
+
+
+def _without_credentials(record: "Record") -> None:
+    """Every record, before any sink: a credential printed in a header line never reaches one."""
+    record["message"] = redact_credentials(record["message"])

@@ -78,6 +78,9 @@ class CallerTurn(_Strict):
     says: str = Field(min_length=1)
     barge_in: bool = False
     """The caller speaks as soon as the agent starts its previous reply, instead of waiting."""
+    asks_nothing: bool = False
+    """The caller only greets ("Hello."), without asking for anything yet: at the conversation
+    level the scripted model answers the turn with a line and calls no function."""
 
 
 class ExpectedToolCall(_Strict):

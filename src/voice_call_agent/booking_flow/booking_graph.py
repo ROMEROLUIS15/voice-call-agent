@@ -81,6 +81,7 @@ class BookingGraph:
         self._on_read_back = on_read_back
         self._way_out = WayOut(content)
         self._current = Step.REQUEST
+        self._given: set[str] = set()
 
     def use_content(self, content: ConversationContent, role: str) -> None:
         """Speak another locale from now on: every node built after this, and every line the
@@ -94,6 +95,10 @@ class BookingGraph:
         """The task of the node the call is on, in the graph's current content."""
         [task] = self.node(self._current).get("task_messages", [])
         return str(task["content"])
+
+    def given_tasks(self) -> frozenset[str]:
+        """Every task of the nodes built so far: what the model may have been told to do."""
+        return frozenset(self._given)
 
     async def model_replied(self, flow_manager: FlowManager, *, said_something: bool) -> None:
         """A response of the model ended: one that said nothing is a stall, which the code
@@ -129,7 +134,9 @@ class BookingGraph:
             Step.OFFER_WAY_OUT: self._offer_way_out,
             Step.END: self._end,
         }
-        return builders[step]()
+        node = builders[step]()
+        self._given.update(str(task["content"]) for task in node.get("task_messages", []))
+        return node
 
     def _request(self) -> NodeConfig:
         return _node(Step.REQUEST, self._tasks.request, [self._check_availability()])

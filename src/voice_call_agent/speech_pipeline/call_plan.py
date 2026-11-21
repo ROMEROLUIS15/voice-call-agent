@@ -39,7 +39,8 @@ class CallPlan:
     observers: tuple[BaseObserver, ...] = ()
     """What the call's pipeline reports to the booking flow: whether a read-back was heard."""
     locale: str = DEFAULT_LOCALE
-    """The locale the call starts in, until the caller's first turn locks theirs."""
+    """The locale the call starts in, until the caller's first turn of two words or more locks
+    theirs."""
     instructions_in: Callable[[str], ModelInstructions] | None = None
     """Moves the call's content to another locale and says what the model is told in it;
     `None` when only one locale is loaded and the call cannot switch."""
@@ -78,8 +79,9 @@ def plan_call(
     def booking_in(locale: str) -> ModelInstructions:
         localized = contents[locale]
         localized_role = booking_prompt(localized, business, today)
+        earlier = graph.given_tasks()  # Replaced in the conversation by the localized task.
         graph.use_content(localized, localized_role)
-        return ModelInstructions(localized_role, graph.current_task())
+        return ModelInstructions(localized_role, graph.current_task(), replaces=earlier)
 
     return CallPlan(
         system_prompt=role,

@@ -4,6 +4,7 @@ name, which proposes, on the first caller turn, and confirms from the second on,
 the proposal back."""
 
 import asyncio
+from collections.abc import Collection
 from datetime import date
 from uuid import uuid4
 
@@ -42,10 +43,13 @@ class ScriptedLanguageModel(LLMService):
         says_before_calls: str | None = None,
         answers_after_s: float = 0.0,
         locale: str = DEFAULT_LOCALE,
+        asks_nothing: Collection[str] = (),
     ) -> None:
         super().__init__(settings=complete_settings(LLMSettings, system_instruction=system_prompt))
         self.system_prompt = system_prompt
         self.caller_messages: list[str] = []
+        self.messages: list[dict[str, object]] = []
+        """The conversation of its latest request, as the model was given it."""
         self._write = write
         self._says_before_calls = says_before_calls
         """A line said in the same response as each function call, as a real model may say
@@ -54,6 +58,8 @@ class ScriptedLanguageModel(LLMService):
         """How long each answer takes, as a provider's does; the harness must wait for it."""
         self._locale = locale
         """The caller's language: the names of the day it passes are the caller's words."""
+        self._asks_nothing = asks_nothing
+        """What the caller says that asks for nothing yet (a greeting): answered with a line."""
 
     async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:
         await super().process_frame(frame, direction)
@@ -63,6 +69,7 @@ class ScriptedLanguageModel(LLMService):
         messages: list[dict[str, object]] = [
             dict(message) for message in frame.context.get_messages() if isinstance(message, dict)
         ]
+        self.messages = messages
         self.caller_messages = [
             str(message.get("content", "")) for message in messages if message.get("role") == "user"
         ]
@@ -86,8 +93,8 @@ class ScriptedLanguageModel(LLMService):
     ) -> FunctionCallFromLLM | None:
         """The function the booking flow's current node offers for the write, if it is due.
 
-        The availability check, with the name the caller said, answers each caller turn of the
-        request step;
+        A caller turn that asks for nothing yet is answered with a line. The availability check,
+        with the name the caller said, answers each other caller turn of the request step;
         the proposal is made as soon as its node offers it (the name step, when the name was not
         taken with the check); the confirmation answers each caller turn after the read-back,
         until one is to a read-back heard whole.
@@ -95,6 +102,8 @@ class ScriptedLanguageModel(LLMService):
         if self._write is None or not messages:
             return None
         offered, after_caller = _offered_functions(context), messages[-1].get("role") == "user"
+        if after_caller and self.caller_messages[-1] in self._asks_nothing:
+            return None
         write = self._write.arguments
         turn = len(self.caller_messages)
         # The request step offers only the availability check: answered on the first turn, and

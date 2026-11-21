@@ -47,7 +47,7 @@ async def _booking_call() -> tuple[CallSession, InMemorySchedule]:
     return session.resolve_business(resolution.business_id, resolution.context), practice
 
 
-async def test_a_booking_call_switches_to_the_english_role_and_request_task() -> None:
+async def test_a_booking_call_switches_to_the_english_role_and_replaces_the_request_task() -> None:
     session, practice = await _booking_call()
     plan = _plan(session, practice, BOTH)
     assert plan.locale == "es"
@@ -59,6 +59,8 @@ async def test_a_booking_call_switches_to_the_english_role_and_request_task() ->
     assert told == ModelInstructions(
         system_instruction=booking_prompt(ENGLISH, business, date(2026, 10, 26)),
         task=ENGLISH.booking_flow.tasks.request,
+        # The Spanish task the model was given takes the English one in its place.
+        replaces=frozenset({SPANISH.booking_flow.tasks.request}),
     )
     assert plan.system_prompt == booking_prompt(SPANISH, business, MONDAY)  # Starts in Spanish.
 

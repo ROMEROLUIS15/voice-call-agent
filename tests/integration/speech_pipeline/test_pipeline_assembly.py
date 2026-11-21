@@ -60,7 +60,7 @@ async def test_pipeline_runs_stt_llm_tts_between_the_transport_ends() -> None:
 
 
 async def test_the_language_lock_sits_between_the_stt_and_the_user_aggregator() -> None:
-    lock = LanguageLock(locale="es", supported=("es", "en"), switch=lambda _: LanguageSwitch())
+    lock = LanguageLock(locale="es", supported=("es", "en"), switch=lambda *_: LanguageSwitch())
     assembled = await assemble_speech_pipeline(
         LoopbackTransport(), _factories(), "prompt", language_lock=lock
     )
