@@ -168,7 +168,7 @@ class BookingGraph:
         if choice is None:  # Only reached after check_availability set it.
             return self._request()
         task = self._tasks.choose_time.format(
-            service_name=choice.service.name,
+            service_name=choice.service.name_in(self._content.locale),
             day=spoken_day(self._content, choice.day),
             free_times=free_times_for_model(self._content, choice),
             requested=requested_for_model(self._content, choice),
@@ -187,7 +187,7 @@ class BookingGraph:
         if slot is None:  # Only reached once a start was chosen.
             return self._request()
         task = self._tasks.name.format(
-            service_name=slot.service.name,
+            service_name=slot.service.name_in(self._content.locale),
             day=spoken_day(self._content, slot.day),
             time=spoken_time(self._content, slot.start),
         )
@@ -210,7 +210,7 @@ class BookingGraph:
             proposal.day,
             proposal.start,
             proposal.client_name,
-            [(waiting.service.name, waiting.day) for waiting in self._steps.pending],
+            [(w.service.name_in(self._content.locale), w.day) for w in self._steps.pending],
         )
         node = _node(
             Step.CONFIRM,

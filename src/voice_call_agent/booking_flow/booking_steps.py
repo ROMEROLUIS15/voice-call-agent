@@ -105,6 +105,10 @@ class BookingSteps:
     def catalog(self) -> list[ServiceOffering]:
         return list(self._catalog.values())
 
+    def _said(self, service: ServiceOffering) -> str:
+        """The service's name in the call's language: its English name in an English call."""
+        return service.name_in(self.content.locale)
+
     async def check_availability(self, arguments: Mapping[str, Any]) -> StepOutcome:
         call = validated_arguments(CheckAvailabilityArguments, arguments)
         if isinstance(call, StepOutcome):
@@ -168,8 +172,8 @@ class BookingSteps:
             # Asked again, it waits once, with what was said last.
             waiting = [waiting for waiting in self.pending if waiting.service.id != service.id]
             self.pending = [*waiting, PendingRequest(service, asked, call.start, call.client_name)]
-            after = self._catalog[self._request[0]].name
-            queued = {"status": "queued", "service": service.name, "after": after}
+            after = self._said(self._catalog[self._request[0]])
+            queued = {"status": "queued", "service": self._said(service), "after": after}
             if self.proposal is not None:  # Read back again, with the services that wait.
                 return StepOutcome(queued, Step.CONFIRM)
             # Asked in the same response as the request: it must not replace that one's step.
@@ -242,10 +246,10 @@ class BookingSteps:
 
     async def _propose(self, slot: Slot, client_name: str) -> StepOutcome:
         result = await self._guard.propose(slot.service.id, slot.day, slot.start, client_name)
-        if isinstance(result, Proposed):
-            self.proposal = result
+        if isinstance(result, Proposed):  # Read back and booked with the call's name for it.
+            self.proposal = result.model_copy(update={"service_name": self._said(slot.service)})
             day = {"day": slot.day.isoformat(), "day_spoken": spoken_day(self.content, slot.day)}
-            proposed = {"service": result.service_name, **day, "start": clock_time(slot.start)}
+            proposed = {"service": self._said(slot.service), **day, "start": clock_time(slot.start)}
             return StepOutcome({"status": "proposed", **proposed}, Step.CONFIRM)  # No name.
         if result.reason is ProposalRefusal.SLOT_NOT_OFFERED and result.available_starts:
             self._offer_times(slot.service, slot.day, result.available_starts, slot.start)
@@ -286,14 +290,9 @@ class BookingSteps:
         offered = await self._offer(
             following.service, following.day, start, following.client_name, known
         )
-        said = booked_then(
-            self.content, done.service_name, done.day, done.start, following.service.name
-        )
+        next_name = self._said(following.service)
+        said = booked_then(self.content, done.service_name, done.day, done.start, next_name)
         if offered.said is not None:
             said = f"{said} {offered.said}"
-        result = {
-            "status": "booked",
-            "next_service": following.service.name,
-            "next": offered.result,
-        }
+        result = {"status": "booked", "next_service": next_name, "next": offered.result}
         return StepOutcome(result, offered.next_step or Step.REQUEST, said)

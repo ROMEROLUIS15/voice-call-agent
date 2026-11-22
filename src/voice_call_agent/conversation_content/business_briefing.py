@@ -30,7 +30,7 @@ def booking_prompt(content: ConversationContent, business: BusinessContext, toda
         today=_today(briefing, today),
         opening_hours="; ".join(_opening_hours(briefing, business)),
         services="\n".join(
-            f"- {_service(briefing, service, business.currency)}" for service in business.services
+            f"- {_service(content, service, business.currency)}" for service in business.services
         ),
     )
 
@@ -67,8 +67,12 @@ def _opening_hours(briefing: BookingBriefing, business: BusinessContext) -> list
     return lines
 
 
-def _service(briefing: BookingBriefing, service: ServiceOffering, currency: str) -> str:
-    line = briefing.service.format(name=service.name, id=service.id, minutes=service.duration_min)
+def _service(content: ConversationContent, service: ServiceOffering, currency: str) -> str:
+    """A service as the prompt lists it, named in the call's language when the business gave
+    that name; the id the model passes stays the same in every language."""
+    briefing = content.booking_briefing
+    name = service.name_in(content.locale)
+    line = briefing.service.format(name=name, id=service.id, minutes=service.duration_min)
     # Said, not left out: a service listed without a price reads as a free one (manifest §10).
     if service.price is None:
         line += briefing.no_price

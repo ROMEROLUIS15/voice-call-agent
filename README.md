@@ -96,7 +96,9 @@ sequenceDiagram
    for English, the model's role and the voice
    (`TTS_VOICE_EN`) switch, and the current node's Spanish task is replaced in the conversation
    by the English one, before that transcript reaches the model, so that reply is already in
-   English, and every node and line the code says afterwards comes from the English content. The
+   English, and every node and line the code says afterwards comes from the English content,
+   each service named by the English name its business entered (`name_en`), or by its own name
+   when it entered none. The
    speech-to-text, hinted with Spanish and English until then, is locked to the caller's
    language. The call stays in that language: a caller who asks for the other one hears that
    this call continues in it and that they can call again speaking the other language. The trace
@@ -218,7 +220,7 @@ try interrupting the agent.
 
 | Setting | Effect |
 |---|---|
-| `SCHEDULING_BACKEND=practice` | Fictitious businesses kept in memory and lost on restart: a barbershop, a dental clinic (prices in bolívares) and a spa ([`practice_businesses.toml`](src/voice_call_agent/practice_schedule/practice_businesses.toml)). Each has a fictitious number; the call reaches the business whose line you pick, as a phone call reaches the number it dials (ADR 0017). |
+| `SCHEDULING_BACKEND=practice` | Fictitious businesses kept in memory and lost on restart: a barbershop, a dental clinic (prices in bolívares) and a spa ([`practice_businesses.toml`](src/voice_call_agent/practice_schedule/practice_businesses.toml)), each service with an English name for a call in English. Each has a fictitious number; the call reaches the business whose line you pick, as a phone call reaches the number it dials (ADR 0017). |
 | `CONVERSATION_TRANSCRIPTS_DIR` | One text file per call: the prompt the model received, what was said and each tool call with its result. |
 | `LOG_FILE_PATH` | A `DEBUG` copy of the log: flow transitions and what the model received on each turn. |
 

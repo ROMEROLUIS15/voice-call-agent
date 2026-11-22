@@ -51,7 +51,8 @@ START = {
         "currency": "VES",
     },
     "services": [
-        {"id": "s1", "name": "Corte", "duration_min": 30, "price": 10},
+        {"id": "s1", "name": "Corte", "name_en": "Haircut", "duration_min": 30, "price": 10},
+        # No `name_en`, as an older Cronix answers: the service has no English name.
         {"id": "s2", "name": "Consulta", "duration_min": 60, "price": None},
     ],
     "working_hours": {"mon": ["09:00", "18:00"], "sun": None},
@@ -131,6 +132,7 @@ async def test_a_call_starts_by_its_dialed_number_and_brings_the_business_contex
         None,
     )
     assert [s.price for s in context.services] == [Decimal("10"), None]
+    assert [s.name_en for s in context.services] == ["Haircut", None]
     assert context.weekly_hours.mon is not None and context.weekly_hours.sun is None
     [(method, route, body, _)] = api.requests
     assert (method, route) == ("POST", "/v1/calls/start")
