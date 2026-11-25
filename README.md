@@ -42,7 +42,7 @@ they just heard.
 | Phone line (Twilio) | Built and tested; waiting for a Venezuelan number to take real calls |
 | WhatsApp | Built and tested; **paused** until Meta enables *Calling* on the number (it requires a messaging limit of at least 2,000 daily recipients) |
 | Browser practice entry | Development only: talk to the agent from this machine's microphone |
-| Latency | Above the 1.0 s p50 target on practice calls (turn p50 1.92 s, p90 5.84 s, four calls on 2026-11-19); being lowered step by step |
+| Latency | Above the 1.0 s p50 target on practice calls (turn p50 2.06 s, p90 3.13 s, five calls since 2026-11-20 with the stall fallback; p90 was 5.84 s before it); being lowered step by step |
 
 The current phase, what works and the next step are kept in
 [manifest §12](docs/specs/call-module/manifest.md#12-status); the ordered plan is in
