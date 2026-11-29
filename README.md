@@ -39,8 +39,8 @@ they just heard.
 | Area | State |
 |---|---|
 | Booking by voice | Works against the in-memory practice schedule and against a local Cronix through its signed API |
-| Phone line (Twilio) | Built and tested; waiting for a Venezuelan number to take real calls |
-| WhatsApp | Built and tested; **paused** until Meta enables *Calling* on the number (it requires a messaging limit of at least 2,000 daily recipients) |
+| Phone line (Twilio) | Built and tested; not offered to Venezuelan callers, who would pay an international call (manifest §10) |
+| WhatsApp | Built and tested; the target entry. **Paused** until Meta's business verification raises the number's messaging limit to the 2,000 daily recipients *Calling* requires; voice work waits for it |
 | Browser practice entry | Development only: talk to the agent from this machine's microphone |
 | Latency | Above the 1.0 s p50 target on practice calls (turn p50 2.06 s, p90 3.13 s, five calls since 2026-11-20 with the stall fallback; p90 was 5.84 s before it); being lowered step by step |
 

@@ -422,11 +422,15 @@ what the model reads or says needs model evals (`--write-baseline`, about 0.60 U
    `EVENT_LOOP_STALLED` appears, its `blocked_at` names the blocking call; fix it then.
 5. **Cronix's disk IO** (the maintainer): once the dashboard's Disk IO Balance stays high,
    re-enable `cron-ai-alerts` and `ai-agent-error-rate-check`.
-6. **Stage E** below: WhatsApp with Meta's test number.
+6. **Stage E** below: WhatsApp calls on the real Cronix number (2026-11-25: not a test number;
+   the test number would only prove a channel the real number cannot use yet).
 
-Waiting on the maintainer, not on code: a Venezuelan number for the phone line (phase 0), and
-the server in São Paulo (Fly.io `gru` or AWS Lightsail `sa-east-1`; not chosen), contracted only
-when a channel is unblocked or a tunnel does not carry WhatsApp's audio.
+Paused 2026-11-25 (manifest §10): voice work waits for Meta's business verification, which
+raises the real number's messaging limit to the 2,000 that *Calling* requires. The phone line is
+not offered to Venezuelan callers, who would pay an international call or need a number per
+business (measured options in manifest §10). Waiting on the maintainer, not on code: the
+business verification, then the server in São Paulo (Fly.io `gru` or AWS Lightsail `sa-east-1`;
+not chosen).
 
 ## Stage E: WhatsApp calls with Meta's test number
 
