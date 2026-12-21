@@ -10,6 +10,7 @@ from tests.practice_catalogs import MONDAY, TWO_BUSINESSES
 from tests.write_guard_fixtures import CALL_ID, TUESDAY, GuardedCall, guarded_call
 from voice_call_agent.booking_flow.booking_graph import BookingGraph
 from voice_call_agent.booking_flow.booking_steps import BookingSteps
+from voice_call_agent.booking_flow.farewell import ANSWER_WAIT_SECS, Farewell
 from voice_call_agent.booking_flow.step_outcomes import Step
 from voice_call_agent.conversation_content.content_loader import load_conversation_content
 
@@ -30,7 +31,19 @@ def _graph(call: GuardedCall) -> BookingGraph:
         today=MONDAY,
         caller_words=lambda: ENGLISH_DAY_WORDS,
     )
-    return BookingGraph(steps=steps, content=SPANISH, role="rol", greeting="Hola, Barbería Uno.")
+    return BookingGraph(
+        steps=steps,
+        content=SPANISH,
+        role="rol",
+        greeting="Hola, Barbería Uno.",
+        farewell=Farewell(
+            content=SPANISH,
+            business_name="Barbería Uno",
+            call_id=CALL_ID,
+            watch=lambda _end: None,
+            answer_wait_secs=ANSWER_WAIT_SECS,
+        ),
+    )
 
 
 def _functions(node: NodeConfig) -> dict[str, FlowsFunctionSchema]:
@@ -43,7 +56,7 @@ def _task(node: NodeConfig) -> str:
 
 
 def _said(node: NodeConfig) -> list[str]:
-    return [action["text"] for action in node.get("pre_actions", [])]
+    return [action["text"] for action in node.get("pre_actions", []) if "text" in action]
 
 
 async def _run(function: FlowsFunctionSchema, **arguments: Any) -> tuple[Any, NodeConfig | None]:

@@ -1,16 +1,10 @@
-"""Whether the caller heard the last read-back whole (ADR 0019).
+"""Whether the caller heard a line of the code whole.
 
-A booking is written only once the caller confirms the exact proposal after hearing it read
-back. A caller who speaks over the read-back cuts it, and their "sí" would confirm what they did
-not hear. This observer watches the pipeline: once a read-back is queued, if the caller starts
-speaking while the agent is saying it, the read-back was not heard; the write guard then reads
-it again instead of booking. Nothing the caller says is dropped (muting them during the read-back
-lost a "sí" said as it ended, measured with the reference conversations, 2026-11-12).
-
-The caller's turn is known only once the speech-to-text detects its start, a few hundred
-milliseconds in: a "sí" begun in the last moment of "¿Está bien así?" can be detected after the
-read-back ended, and counts as said after it.
+A line spoken over was not heard: a "sí" said over a read-back confirms nothing, and a goodbye
+spoken over does not end the call.
 """
+
+from collections.abc import Awaitable, Callable
 
 from pipecat.frames.frames import (
     BotStartedSpeakingFrame,
@@ -21,7 +15,7 @@ from pipecat.frames.frames import (
 from pipecat.observers.base_observer import BaseObserver, FramePushed
 
 
-class ReadBackHearing(BaseObserver):
+class LineHearing(BaseObserver):
     """The state of the last read-back: queued, playing, spoken over."""
 
     def __init__(self) -> None:
@@ -31,11 +25,21 @@ class ReadBackHearing(BaseObserver):
         self._spoken_over = False
         self._over_from_start = False
         self._caller_speaking = False
+        self._bot_speaking = False
+        self._on_heard: Callable[[], Awaitable[None]] | None = None
 
-    def arm(self) -> None:
-        """A read-back is queued: it is heard only if it plays to its end uninterrupted."""
+    def arm(self, on_heard: Callable[[], Awaitable[None]] | None = None) -> None:
+        """A line is queued: it is heard only if it plays to its end uninterrupted.
+
+        `on_heard` runs when it did, and never once the caller spoke after this: the line may
+        have been dropped before it started, and what plays next is another one."""
         self._queued, self._playing, self._spoken_over = True, False, False
         self._over_from_start = False
+        self._on_heard = on_heard
+        if on_heard is not None and self._bot_speaking:
+            # Queued behind a line still playing: both end with one "bot stopped speaking".
+            self._queued, self._playing = False, True
+            self._spoken_over = self._over_from_start = self._caller_speaking
 
     def heard(self) -> bool:
         """The caller heard the last read-back whole (true while there was none)."""
@@ -53,15 +57,24 @@ class ReadBackHearing(BaseObserver):
 
     async def on_push_frame(self, data: FramePushed) -> None:
         frame = data.frame
-        if isinstance(frame, BotStartedSpeakingFrame) and self._queued:
-            # A caller still talking when it starts (their turn went on while the proposal was
-            # being made) speaks over it from its first word.
-            self._queued, self._playing = False, True
-            self._spoken_over = self._over_from_start = self._caller_speaking
+        if isinstance(frame, BotStartedSpeakingFrame):
+            self._bot_speaking = True
+            if self._queued:
+                # A caller still talking when it starts (their turn went on while the proposal
+                # was being made) speaks over it from its first word.
+                self._queued, self._playing = False, True
+                self._spoken_over = self._over_from_start = self._caller_speaking
         elif isinstance(frame, UserStartedSpeakingFrame):
             self._caller_speaking = True
             self._spoken_over = self._spoken_over or self._playing
+            self._on_heard = None
         elif isinstance(frame, UserStoppedSpeakingFrame):
             self._caller_speaking = False
         elif isinstance(frame, BotStoppedSpeakingFrame):
+            self._bot_speaking = False
+            heard = self._playing and not self._spoken_over
             self._playing = False
+            on_heard = self._on_heard
+            if heard and on_heard is not None:
+                self._on_heard = None
+                await on_heard()

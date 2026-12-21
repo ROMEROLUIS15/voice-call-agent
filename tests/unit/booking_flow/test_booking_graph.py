@@ -11,6 +11,7 @@ from tests.practice_catalogs import MONDAY, TWO_BUSINESSES
 from tests.write_guard_fixtures import CALL_ID, EVERY_DAY_WORD, TUESDAY, GuardedCall, guarded_call
 from voice_call_agent.booking_flow.booking_graph import BookingGraph
 from voice_call_agent.booking_flow.booking_steps import BookingSteps
+from voice_call_agent.booking_flow.farewell import ANSWER_WAIT_SECS, Farewell
 from voice_call_agent.booking_flow.function_schemas import booking_functions
 from voice_call_agent.booking_flow.spoken_lines import say
 from voice_call_agent.booking_flow.step_outcomes import Step
@@ -55,6 +56,13 @@ def _graph(call: GuardedCall) -> tuple[BookingGraph, BookingSteps]:
         content=CONTENT,
         role=ROLE,
         greeting=GREETING,
+        farewell=Farewell(
+            content=CONTENT,
+            business_name="Barbería Uno",
+            call_id=CALL_ID,
+            watch=lambda _end: None,
+            answer_wait_secs=ANSWER_WAIT_SECS,
+        ),
         on_read_back=lambda: READ_BACKS.append("armed"),
     )
     return graph, steps
@@ -75,7 +83,12 @@ def _said(node: NodeConfig) -> list[str]:
     """What the code says on entering the node; never through Flows' waited-for `tts_say`."""
     actions = node.get("pre_actions", [])
     assert all(action["type"] != "tts_say" for action in actions)
-    return [action["text"] for action in actions]
+    return [action["text"] for action in actions if "text" in action]
+
+
+def _waits(node: NodeConfig) -> list[float]:
+    actions: list[dict[str, Any]] = [dict(action) for action in node.get("pre_actions", [])]
+    return [action["seconds"] for action in actions if action["type"] == "answer_wait"]
 
 
 async def _run(function: FlowsFunctionSchema, **arguments: Any) -> tuple[Any, NodeConfig | None]:
@@ -303,16 +316,39 @@ async def test_the_next_service_is_announced_in_one_line_with_its_read_back() ->
     assert "Ahora, la de corte y barba. Para confirmar: Corte y barba" in line
 
 
-async def test_after_a_booking_the_caller_can_end_the_call_with_the_same_goodbye() -> None:
+async def test_after_a_booking_the_caller_who_needs_nothing_more_gets_the_goodbye() -> None:
     graph, _ = _graph(await guarded_call())
     _, end = await _run(_functions(graph.node(Step.BOOKED))["end_call"])
     assert end is not None and end["name"] == Step.END.value
-    assert end.get("pre_actions") == [
-        {"type": "end_conversation", "text": "Gracias por llamar. Hasta luego."}
-    ]
-    # Nothing is left for the model to say on a call that is ending.
+    assert _said(end) == ["Perfecto, gracias por llamar a Barbería Uno. Hasta luego."]
+    # The model says nothing, and can still go on with a caller who speaks over the goodbye.
     assert end.get("respond_immediately") is False
-    assert _functions(end) == {}
+    assert set(_functions(end)) == {"new_request", "end_call"}
+
+
+async def test_a_goodbye_said_again_is_only_a_short_last_line() -> None:
+    graph, _ = _graph(await guarded_call())
+    _, end = await _run(_functions(graph.node(Step.BOOKED))["end_call"])
+    assert end is not None
+    await _enter(end)  # The goodbye is queued.
+    _, again = await _run(_functions(end)["end_call"])
+    assert again is not None and _said(again) == ["Hasta luego."]
+
+
+async def test_the_wait_for_an_answer_runs_only_from_a_booking_to_another_request() -> None:
+    graph, _ = _graph(await guarded_call())
+    assert _waits(graph.node(Step.REQUEST)) == []
+    assert _waits(graph.node(Step.BOOKED)) == [ANSWER_WAIT_SECS]
+    assert _waits(graph.node(Step.END)) == [ANSWER_WAIT_SECS]
+    assert _waits(graph.node(Step.REQUEST)) == [0]
+    assert _waits(graph.node(Step.CHOOSE_TIME)) == []
+
+
+async def test_a_silence_before_a_booking_gets_no_goodbye() -> None:
+    graph, _ = _graph(await guarded_call())
+    flows = _Flows()
+    await graph.unanswered(flows)  # type: ignore[arg-type]
+    assert flows.nodes == []
 
 
 async def test_after_a_booking_another_appointment_is_still_one_call_away() -> None:
@@ -456,11 +492,8 @@ async def test_the_third_stall_in_a_row_offers_the_way_out_and_both_answers_work
     assert request is not None and request["name"] == Step.REQUEST.value
     _, end = await _run(_functions(node)["end_call"])
     assert end is not None and end["name"] == Step.END.value
-    # The code says the goodbye, and only then does the call end; nothing is offered after it.
-    assert end.get("pre_actions") == [
-        {"type": "end_conversation", "text": "Gracias por llamar. Hasta luego."}
-    ]
-    assert _functions(end) == {}
+    # The code says the goodbye; the call ends once it was heard.
+    assert _said(end) == ["Gracias por llamar a Barbería Uno. Hasta luego."]
     assert await call.backend.upcoming_appointments(CALL_ID) == []
 
 

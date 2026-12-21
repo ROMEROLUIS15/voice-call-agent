@@ -200,8 +200,11 @@ class ConversationContent(BaseModel):
     """What the code says after three stalls in a row: try again or reach the business."""
     model_silent: str
     """What the code says when the model said nothing."""
+    goodbye_agreed: str
+    """Ends a call whose caller needs nothing else after a booking; takes `{business_name}`."""
     goodbye: str
-    """The last line of a call the caller chose to end after the way out."""
+    """Ends a call after the way out, or whose caller says nothing; takes `{business_name}`."""
+    last_goodbye: str  # Ends a call whose caller spoke over a goodbye.
     booking_briefing: BookingBriefing
     spoken_moments: SpokenMoments
     booking_flow: BookingFlowTexts
@@ -235,7 +238,9 @@ class _Phrases(BaseModel):
     backend_unavailable: str
     offer_way_out: str
     model_silent: str
+    goodbye_agreed: str
     goodbye: str
+    last_goodbye: str
     booking_briefing: BookingBriefing
     spoken_moments: SpokenMoments
 
@@ -281,7 +286,9 @@ def load_conversation_content(locale: str = DEFAULT_LOCALE) -> ConversationConte
         backend_unavailable=phrases.backend_unavailable,
         offer_way_out=phrases.offer_way_out,
         model_silent=phrases.model_silent,
+        goodbye_agreed=phrases.goodbye_agreed,
         goodbye=phrases.goodbye,
+        last_goodbye=phrases.last_goodbye,
         booking_briefing=phrases.booking_briefing,
         spoken_moments=phrases.spoken_moments,
         booking_flow=booking_flow,

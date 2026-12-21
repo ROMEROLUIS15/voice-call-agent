@@ -10,6 +10,7 @@ checks them instead (`unknown_service`, `not_offered`), and the model corrects i
 """
 
 from collections.abc import Awaitable, Callable, Mapping
+from functools import partial
 from typing import Any
 
 from pipecat.flows import (
@@ -21,11 +22,11 @@ from pipecat.flows import (
     NodeConfig,
 )
 
-# `_NoResponse` is the type of Flows' public `NO_RESPONSE` sentinel, which it does not export.
+# Flows does not export `_NoResponse`, the type of its `NO_RESPONSE` sentinel.
 from pipecat.flows.types import _NoResponse
-from pipecat.frames.frames import TTSSpeakFrame
 
 from voice_call_agent.booking_flow.booking_steps import BookingSteps
+from voice_call_agent.booking_flow.farewell import AFTER_BOOKING, Farewell
 from voice_call_agent.booking_flow.flow_arguments import (
     CheckAvailabilityArguments,
     ProposeBookingArguments,
@@ -55,7 +56,6 @@ from voice_call_agent.conversation_content.spoken_moments import (
 
 StepFunction = Callable[[Mapping[str, Any]], Awaitable[StepOutcome]]
 
-
 NextNode = NodeConfig | _NoResponse | None
 """Where a function sends the call: a node, staying silent on the current one, or staying."""
 
@@ -70,26 +70,26 @@ class BookingGraph:
         content: ConversationContent,
         role: str,
         greeting: str,
+        farewell: Farewell,
         on_read_back: Callable[[], None] = lambda: None,
     ) -> None:
-        """`role` is the booking prompt with the call's business; `greeting`, the business's;
-        `on_read_back` runs as each read-back is queued (a "sí" said over it books nothing)."""
+        """`role` is the booking prompt; `on_read_back` runs as each read-back is queued."""
         self._steps = steps
         self._content = content
         self._role = role
         self._greeting = greeting
         self._on_read_back = on_read_back
         self._way_out = WayOut(content)
+        self._farewell = farewell
         self._current = Step.REQUEST
         self._given: set[str] = set()
 
     def use_content(self, content: ConversationContent, role: str) -> None:
-        """Speak another locale from now on: every node built after this, and every line the
-        code says, comes from `content`; `role` is the booking prompt in that locale."""
+        """Every node and line from now on comes from `content`; `role` is its booking prompt."""
         self._content = content
         self._role = role
         self._steps.content = content
-        self._way_out.content = content
+        self._way_out.content = self._farewell.content = content
 
     def current_task(self) -> str:
         """The task of the node the call is on, in the graph's current content."""
@@ -101,16 +101,16 @@ class BookingGraph:
         return frozenset(self._given)
 
     async def model_replied(self, flow_manager: FlowManager, *, said_something: bool) -> None:
-        """A response of the model ended: one that said nothing is a stall, which the code
-        answers instead of leaving the caller in silence; the third in a row offers the way out."""
-        if said_something:
-            self._way_out.stalls.moved_on()
-        elif self._way_out.model_silent():
-            node = self.node(Step.OFFER_WAY_OUT)
-            node["pre_actions"] = joined(self._content.offer_way_out, [])
-            await flow_manager.set_node_from_config(node)
-        else:
-            await flow_manager.worker.queue_frame(TTSSpeakFrame(text=self._content.model_silent))
+        offer = partial(self.node, Step.OFFER_WAY_OUT)
+        await self._way_out.model_replied(flow_manager, offer, said_something=said_something)
+
+    async def unanswered(self, flow_manager: FlowManager) -> None:
+        """The caller's silence outlasted the wait: the code says goodbye."""
+        if self._current not in AFTER_BOOKING:
+            return
+        node = self.node(Step.END)
+        node["pre_actions"][-1] = self._farewell.unanswered()
+        await flow_manager.set_node_from_config(node)
 
     def initial_node(self) -> NodeConfig:
         """The request, after the business's greeting, waiting for the caller to speak."""
@@ -122,6 +122,7 @@ class BookingGraph:
 
     def node(self, step: Step) -> NodeConfig:
         """The node of `step`; the call moves to it (each node is built as the call enters it)."""
+        waiting = self._farewell.moving(self._current, step)
         self._current = step
         builders: dict[Step, Callable[[], NodeConfig]] = {
             Step.REQUEST: self._request,
@@ -135,6 +136,8 @@ class BookingGraph:
             Step.END: self._end,
         }
         node = builders[step]()
+        if waiting:  # The wait for an answer is armed or disarmed first.
+            node["pre_actions"] = waiting + node.get("pre_actions", [])
         self._given.update(str(task["content"]) for task in node.get("task_messages", []))
         return node
 
@@ -251,10 +254,10 @@ class BookingGraph:
         return node
 
     def _end(self) -> NodeConfig:
-        """The code says goodbye and the call ends once it was said (Flows' end action)."""
-        node = _node(Step.END, self._tasks.end, [])
-        node["pre_actions"] = [{"type": "end_conversation", "text": self._content.goodbye}]
-        node["respond_immediately"] = False
+        """Spoken over, the call goes on."""
+        new = self._function("new_request", {}, self._steps.change_request)
+        node = _node(Step.END, self._tasks.end, [new, self._end_call()])
+        node["pre_actions"], node["respond_immediately"] = [self._farewell.goodbye()], False
         return node
 
     @property

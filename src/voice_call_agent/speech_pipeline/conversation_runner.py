@@ -7,6 +7,7 @@ transport already built by `call_transports/`, the `CallSession` and that transp
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime
+from functools import partial
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
@@ -18,6 +19,7 @@ from pipecat.services.llm_service import LLMService
 from pipecat.transports.base_transport import BaseTransport
 from pipecat.workers.runner import WorkerRunner
 
+from voice_call_agent.booking_flow.farewell import ANSWER_WAIT_SECS
 from voice_call_agent.call_session.session import CallSession
 from voice_call_agent.conversation_content.content_loader import (
     DEFAULT_LOCALE,
@@ -45,6 +47,7 @@ from voice_call_agent.speech_pipeline.audio_format import AudioFormat
 from voice_call_agent.speech_pipeline.call_ending import (
     SILENCE_LIMIT_SECS,
     report_silence_limit,
+    say_goodbye_when_unanswered,
     start_on_connect_and_stop_on_hang_up,
 )
 from voice_call_agent.speech_pipeline.call_plan import CallPlan, plan_call
@@ -89,6 +92,7 @@ class PipecatConversationRunner:
         transcript_sink: ConversationTranscriptSink | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         silence_limit_secs: float = SILENCE_LIMIT_SECS,
+        answer_wait_secs: float = ANSWER_WAIT_SECS,
     ) -> None:
         """`contents` holds each loaded locale's content: a call starts in `default_locale` and,
         with more than one, locks the caller's language on their first turn of two words or more.
@@ -103,6 +107,7 @@ class PipecatConversationRunner:
         self._transcript_sink = transcript_sink
         self._clock = clock
         self.silence_limit_secs = silence_limit_secs
+        self._answer_wait_secs = answer_wait_secs
 
     async def run(
         self,
@@ -128,6 +133,7 @@ class PipecatConversationRunner:
                 backend=self._backend,
                 recorder=recorder,
                 today_in=self._today_in,
+                answer_wait_secs=self._answer_wait_secs,
             )
         )
         plan = last_prompt.plan
@@ -271,6 +277,8 @@ def _conversation_start(
         transport=transport,
     )
     graph = plan.booking_flow
+    unanswered = partial(graph.unanswered, flows)
+    say_goodbye_when_unanswered(assembled.context_aggregator.user(), unanswered)
     initial_node = graph.initial_node()
 
     async def model_replied(said_something: bool) -> None:

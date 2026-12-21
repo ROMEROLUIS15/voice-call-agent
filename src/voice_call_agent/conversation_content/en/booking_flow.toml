@@ -19,7 +19,7 @@ not_booked = """The system just told the caller that the schedule is not respond
 
 offer_way_out = """Your task now: the way out. The system just told the caller that the appointment is not getting booked by phone, and offered to try once more or to contact the business directly. Do not repeat it: wait for their answer. If they want to try, call keep_trying. If they would rather not go on, call end_call without saying anything: the system says goodbye. Never say there is a booked appointment."""
 
-end = """The call ends: the system says goodbye. Do not say anything."""
+end = """Your task now: the goodbye, which the system says. Say nothing on your own. If the caller speaks before the call ends, go on with them: if they ask something, answer with the information you have, without ending the call; if they want another appointment, call new_request; if they only thank you or say goodbye, call end_call without saying anything. Never say an appointment is booked unless the system said so."""
 
 [choices]
 # The free times in the choose_time task: said aloud, then as the function takes them.

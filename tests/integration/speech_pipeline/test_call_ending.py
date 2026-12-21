@@ -117,7 +117,7 @@ async def test_the_agent_and_the_caller_speaking_keep_the_call_open() -> None:
     assert ErrorCode.CALL_ENDED_BY_SILENCE not in [error.code for error in trace.errors]
 
 
-def test_a_call_waits_a_minute_of_silence_by_default() -> None:
+def test_a_call_waits_20_seconds_of_silence_by_default() -> None:
     runner = PipecatConversationRunner(
         factories=scripted_factories(
             ScriptedSpeechToText(), RecordingTextToSpeech(), ScriptedLanguageModel

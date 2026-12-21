@@ -1,11 +1,12 @@
 """How a call ends when the agent does not end it: the caller hangs up, or nobody speaks.
 
-The agent ending it is the booking flow's `end_call` (`booking_flow.way_out`).
+The agent ending it is the booking flow's goodbye (`booking_flow.farewell`).
 """
 
 from collections.abc import Awaitable, Callable
 
 from pipecat.pipeline.worker import PipelineWorker
+from pipecat.processors.frame_processor import FrameProcessor
 from pipecat.transports.base_transport import BaseTransport
 from pipecat.workers.runner import WorkerRunner
 
@@ -27,6 +28,17 @@ def report_silence_limit(worker: PipelineWorker) -> None:
         report_error(ErrorCode.CALL_ENDED_BY_SILENCE)
 
     worker.add_event_handler("on_idle_timeout", on_silence)
+
+
+def say_goodbye_when_unanswered(
+    user_aggregator: FrameProcessor, unanswered: Callable[[], Awaitable[None]]
+) -> None:
+    """Pipecat's user idle detection, which the booking flow arms only once a call is booked."""
+
+    async def on_idle(_aggregator: FrameProcessor) -> None:
+        await unanswered()
+
+    user_aggregator.add_event_handler("on_user_turn_idle", on_idle)
 
 
 def start_on_connect_and_stop_on_hang_up(

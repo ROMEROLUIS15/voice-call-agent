@@ -1,6 +1,7 @@
-"""Whether the caller heard the last read-back whole: not if they spoke over it."""
+"""Whether the caller heard a line of the code whole: not if they spoke over it."""
 
 from typing import cast
+from unittest.mock import AsyncMock
 
 from pipecat.frames.frames import (
     BotStartedSpeakingFrame,
@@ -11,15 +12,15 @@ from pipecat.frames.frames import (
 )
 from pipecat.observers.base_observer import FramePushed
 
-from voice_call_agent.speech_pipeline.read_back_hearing import ReadBackHearing
+from voice_call_agent.speech_pipeline.line_hearing import LineHearing
 
 
-async def _push(hearing: ReadBackHearing, frame: Frame) -> None:
+async def _push(hearing: LineHearing, frame: Frame) -> None:
     await hearing.on_push_frame(cast(FramePushed, type("_Pushed", (), {"frame": frame})()))
 
 
 async def test_a_read_back_spoken_over_was_not_heard_and_a_new_one_starts_clean() -> None:
-    hearing = ReadBackHearing()
+    hearing = LineHearing()
     assert hearing.heard()  # No read-back yet: nothing to have missed.
     hearing.arm()
     assert not hearing.heard()  # Queued, not played yet.
@@ -36,7 +37,7 @@ async def test_a_read_back_spoken_over_was_not_heard_and_a_new_one_starts_clean(
 
 
 async def test_speech_over_another_line_does_not_count() -> None:
-    hearing = ReadBackHearing()
+    hearing = LineHearing()
     await _push(hearing, BotStartedSpeakingFrame())
     await _push(hearing, UserStartedSpeakingFrame())  # Over the greeting, say.
     await _push(hearing, BotStoppedSpeakingFrame())
@@ -48,7 +49,7 @@ async def test_speech_over_another_line_does_not_count() -> None:
 
 
 async def test_a_caller_still_talking_when_it_starts_did_not_hear_it() -> None:
-    hearing = ReadBackHearing()
+    hearing = LineHearing()
     await _push(hearing, UserStartedSpeakingFrame())  # Their turn goes on while it is made.
     hearing.arm()
     await _push(hearing, BotStartedSpeakingFrame())
@@ -62,7 +63,7 @@ async def test_a_caller_still_talking_when_it_starts_did_not_hear_it() -> None:
 
 
 async def test_each_way_of_missing_a_read_back_is_named() -> None:
-    hearing = ReadBackHearing()
+    hearing = LineHearing()
     assert hearing.missed() is None  # No read-back yet.
     hearing.arm()
     assert hearing.missed() == "not_played"  # Queued, never started.
@@ -79,3 +80,36 @@ async def test_each_way_of_missing_a_read_back_is_named() -> None:
     await _push(hearing, BotStartedSpeakingFrame())
     await _push(hearing, BotStoppedSpeakingFrame())
     assert hearing.missed() is None and hearing.heard()
+
+
+async def test_what_follows_a_line_runs_once_it_was_heard_whole() -> None:
+    hearing, heard = LineHearing(), AsyncMock()
+    hearing.arm(heard)
+    await _push(hearing, BotStartedSpeakingFrame())
+    heard.assert_not_awaited()
+    await _push(hearing, BotStoppedSpeakingFrame())
+    await _push(hearing, BotStoppedSpeakingFrame())  # Observers see a frame at every hop.
+    heard.assert_awaited_once()
+
+
+async def test_a_line_queued_behind_another_ends_with_it() -> None:
+    hearing, heard = LineHearing(), AsyncMock()
+    await _push(hearing, BotStartedSpeakingFrame())
+    hearing.arm(heard)
+    await _push(hearing, BotStoppedSpeakingFrame())
+    heard.assert_awaited_once()
+
+
+async def test_nothing_follows_a_line_spoken_over_or_dropped_before_it_started() -> None:
+    hearing, heard = LineHearing(), AsyncMock()
+    hearing.arm(heard)
+    await _push(hearing, BotStartedSpeakingFrame())
+    await _push(hearing, UserStartedSpeakingFrame())
+    await _push(hearing, BotStoppedSpeakingFrame())
+    await _push(hearing, UserStoppedSpeakingFrame())
+    hearing.arm(heard)
+    await _push(hearing, UserStartedSpeakingFrame())  # The interruption drops the queued line.
+    await _push(hearing, UserStoppedSpeakingFrame())
+    await _push(hearing, BotStartedSpeakingFrame())  # The reply to what they said.
+    await _push(hearing, BotStoppedSpeakingFrame())
+    heard.assert_not_awaited()

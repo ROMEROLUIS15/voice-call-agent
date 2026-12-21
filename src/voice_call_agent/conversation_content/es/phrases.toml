@@ -45,8 +45,13 @@ changing = "Está bien, la cita todavía no quedó agendada. ¿Qué cambiamos, o
 offer_way_out = "Parece que no estoy logrando agendar la cita por teléfono. Podemos intentarlo una vez más, o también se puede comunicar directamente con el negocio. ¿Qué hacemos?"
 # When the model said nothing: the caller is not left in silence.
 model_silent = "Perdón, no alcancé a responder. ¿Lo repetimos?"
-# The last line of a call the caller chose to end after the way out.
-goodbye = "Gracias por llamar. Hasta luego."
+# The goodbyes; {business_name} is the call's business. A call ends only once one was heard whole.
+# After a booking, when the caller needs nothing else:
+goodbye_agreed = "Perfecto, gracias por llamar a {business_name}. Hasta luego."
+# After the way out, or when the caller says nothing:
+goodbye = "Gracias por llamar a {business_name}. Hasta luego."
+# When the caller spoke over a goodbye and then ends the call:
+last_goodbye = "Hasta luego."
 # When the scheduling backend does not answer: nothing was booked (INV-5).
 backend_unavailable = "En este momento la agenda no responde, así que la cita no quedó agendada. Lo mejor es volver a llamar más tarde."
 

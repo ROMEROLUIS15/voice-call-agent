@@ -121,10 +121,13 @@ sequenceDiagram
    ¿Lo repetimos?").
 6. **End.** After a booking the agent asks whether anything else is needed: a question is
    answered and the call goes on; when the caller needs nothing else, the model calls
-   `end_call`, the code says the goodbye and the call ends. A call in which nobody speaks for
-   20 seconds is ended too, on every entry (Pipecat's idle timeout, `CALL_ENDED_BY_SILENCE`;
-   `speech_pipeline/call_ending.py`). On WhatsApp, a call the caller did not end is also
-   terminated through the Graph API.
+   `end_call`, the code says the goodbye with the business's name and the call ends once it was
+   heard. A caller who speaks over the goodbye is listened to instead; ending again gets only
+   "Hasta luego.". A caller who says nothing for 3 seconds after a booking gets the goodbye and
+   the call ends (`booking_flow/farewell.py`). Elsewhere, a call in which nobody speaks for
+   20 seconds is ended, on every entry, as a safety net (Pipecat's idle timeout,
+   `CALL_ENDED_BY_SILENCE`; `speech_pipeline/call_ending.py`). On WhatsApp, a call the caller
+   did not end is also terminated through the Graph API.
 
 ## Architecture
 
@@ -325,9 +328,9 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── language_lock.py               #   locks the call's language on the caller's first turn
 │   │   ├── conversation_runner.py         #   one call from greeting to hang-up, with its trace
 │   │   ├── call_plan.py                   #   what a call says and can do: prompt, greeting, booking flow
-│   │   ├── call_ending.py                 #   the silence limit and the caller's hang-up
+│   │   ├── call_ending.py                 #   silence limit, unanswered goodbye, caller's hang-up
 │   │   ├── audio_format.py                #   the audio format each transport fixes
-│   │   ├── read_back_hearing.py           #   whether the caller heard the last read-back whole
+│   │   ├── line_hearing.py                #   whether a read-back or a goodbye was heard whole
 │   │   └── spoken_text.py                 #   strips marks that have no sound before the voice
 │   ├── booking_flow/                      # the booking conversation as a Pipecat Flows graph (ADR 0019)
 │   │   ├── booking_graph.py               #   the nodes, built per call from its business
@@ -344,7 +347,8 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── back_to_back.py                #   the start of a second service next to the first
 │   │   ├── spoken_lines.py                #   the lines the code says on entering a node
 │   │   ├── stall_count.py                 #   turns in a row that do not move the call forward
-│   │   └── way_out.py                     #   `end_call`; after three stalls, try again or stop
+│   │   ├── way_out.py                     #   `end_call`; after three stalls, try again or stop
+│   │   └── farewell.py                    #   the goodbyes and the wait for an answer
 │   ├── write_guards/                      # every write validated by the code before it reaches the backend
 │   │   └── booking_guard.py               #   a proposal booked only after the caller's answer (ADR 0011)
 │   ├── scheduling_backend/                # the port to the system of record for appointments
