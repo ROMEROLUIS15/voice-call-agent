@@ -7,6 +7,7 @@ from pipecat.transports.whatsapp.api import WhatsAppWebhookRequest
 
 from voice_call_agent.call_session.session import CallSession
 from voice_call_agent.call_transports.whatsapp_calling.call_acceptance import OnCallAccepted
+from voice_call_agent.observability.error_taxonomy import ErrorCode
 from voice_call_agent.speech_pipeline.audio_format import AudioFormat
 
 
@@ -20,7 +21,12 @@ class RecordingConversationRunner:
             self.release.set()
 
     async def run(
-        self, transport: BaseTransport, session: CallSession, audio_format: AudioFormat
+        self,
+        transport: BaseTransport,
+        session: CallSession,
+        audio_format: AudioFormat,
+        *,
+        startup_error: ErrorCode | None = None,
     ) -> None:
         self.calls.append((session, audio_format))
         await self.release.wait()

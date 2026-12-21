@@ -71,6 +71,7 @@ A quality measure may drop by 0.05, or by the spread measured between runs of th
 *   **Hand-written** from the manifest: every invariant and acceptance criterion that is a conversation has at least one case, tagged `inv-N` or `ac-N` (`tests/evals/test_golden_dataset.py` checks AC-1 to AC-9).
 *   **Production failures**: every failure found in production and fixed adds the case that reproduces it, with `source: production-failure`.
 *   **Practice failures**: a failure heard in a practice call and fixed, read from the call's transcript (ADR 0017), adds its case with `source: practice-failure`, with invented names. A failure of the audio itself, such as a turn cut short on a pause, cannot be reproduced in text and is checked in practice calls.
+    The browser practice business-lookup failure occurs before the model runs. `test_practice_offer_keeps_its_business_lookup_error_in_the_call_trace` checks that the startup error is reported once. `tests/integration/speech_pipeline/test_practice_booking_guard.py` sends a fictitious booking request through the runner with a failing business lookup and an in-memory schedule. It checks that the model receives the request without booking tools, the schedule receives no booking call and the requested slot stays free, and the error appears once in the trace. Neither test uses a live provider.
 *   **Never real personal data.** Cases hold what a caller says, with invented content; the harness uses fictitious phone numbers, and a test fails if a case contains a phone number.
 
 ## What makes a good case
