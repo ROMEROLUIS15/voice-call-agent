@@ -122,7 +122,7 @@ sequenceDiagram
 6. **End.** After a booking the agent asks whether anything else is needed: a question is
    answered and the call goes on; when the caller needs nothing else, the model calls
    `end_call`, the code says the goodbye and the call ends. A call in which nobody speaks for
-   60 seconds is ended too, on every entry (Pipecat's idle timeout, `CALL_ENDED_BY_SILENCE`;
+   20 seconds is ended too, on every entry (Pipecat's idle timeout, `CALL_ENDED_BY_SILENCE`;
    `speech_pipeline/call_ending.py`). On WhatsApp, a call the caller did not end is also
    terminated through the Graph API.
 

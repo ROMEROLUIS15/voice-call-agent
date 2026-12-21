@@ -127,4 +127,4 @@ def test_a_call_waits_a_minute_of_silence_by_default() -> None:
         prices=load_price_table(),
         trace_sinks=[],
     )
-    assert runner.silence_limit_secs == 60.0
+    assert runner.silence_limit_secs == 20.0

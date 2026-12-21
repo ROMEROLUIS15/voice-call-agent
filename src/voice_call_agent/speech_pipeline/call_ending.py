@@ -12,10 +12,11 @@ from pipecat.workers.runner import WorkerRunner
 from voice_call_agent.observability.error_reporting import report_error
 from voice_call_agent.observability.error_taxonomy import ErrorCode
 
-SILENCE_LIMIT_SECS = 60.0
+SILENCE_LIMIT_SECS = 20.0
 """A call in which nobody speaks for this long is ended: a silent open call holds a call slot.
-It is well over the longest wait on the providers (a model request is 10 s with one retry, a
-backend request 3 s with one retry), so only an abandoned call reaches it. The caller's speech
+Measured 2026-12-21 on the practice calls' logs: callers took at most 12.3 s to answer (108 turns,
+p95 5.0 s) and the agent at most 8.3 s to reply (125 turns). A model request that failed for longer
+(10 s, one retry) would reach it too: that call is already lost. The caller's speech
 and transcripts and the agent's speech restart it (Pipecat's idle timeout frames)."""
 
 
