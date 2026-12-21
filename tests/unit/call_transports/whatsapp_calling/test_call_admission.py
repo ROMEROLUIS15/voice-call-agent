@@ -1,11 +1,14 @@
 import asyncio
 import json
 
+import pytest
+from pipecat.transports.base_transport import BaseTransport
 from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
 from pipecat.transports.whatsapp.api import WhatsAppConnectCallValue, WhatsAppWebhookRequest
 
 from tests.recording_doubles import RecordingCallAcceptor, RecordingConversationRunner
 from tests.whatsapp_payloads import JsonObject, connect_payload, terminate_payload
+from voice_call_agent.call_session.session import CallSession
 from voice_call_agent.call_supervision.call_supervisor import CallSupervisor
 from voice_call_agent.call_transports.pipecat_webrtc_transport import (
     WEBRTC_AUDIO_FORMAT,
@@ -16,6 +19,8 @@ from voice_call_agent.call_transports.whatsapp_calling.calls_webhook_filter impo
     CallEvents,
     extract_call_events,
 )
+from voice_call_agent.observability.error_taxonomy import ErrorCode
+from voice_call_agent.speech_pipeline.audio_format import AudioFormat
 
 
 class AcceptingCallAcceptor(RecordingCallAcceptor):
@@ -95,3 +100,38 @@ async def test_terminate_event_takes_no_call_slot() -> None:
     )
     assert len(acceptor.processed) == 1
     assert acceptor.rejected == []
+
+
+class _CallerHangsUp(RecordingConversationRunner):
+    """The caller leaves: the transport says so before the conversation ends."""
+
+    async def run(
+        self,
+        transport: BaseTransport,
+        session: CallSession,
+        audio_format: AudioFormat,
+        *,
+        startup_error: ErrorCode | None = None,
+    ) -> None:
+        await transport._call_event_handler("on_client_disconnected", None)
+        await asyncio.sleep(0)  # Handlers run as tasks; a real call is then cancelled by one.
+
+
+@pytest.mark.parametrize(
+    ("runner", "hung_up"),
+    [(RecordingConversationRunner(), ["wacid.ABC"]), (_CallerHangsUp(), [])],
+    ids=["the-agent-ends-it", "the-caller-hangs-up"],
+)
+async def test_a_call_the_caller_did_not_end_is_terminated_at_meta(
+    runner: RecordingConversationRunner, hung_up: list[str]
+) -> None:
+    supervisor = CallSupervisor(max_concurrent_calls=1)
+    acceptor = AcceptingCallAcceptor()
+    await admit_call_events(
+        _events(connect_payload()),
+        acceptor=acceptor,
+        supervisor=supervisor,
+        conversation_runner=runner,
+    )
+    await supervisor.drain(grace_seconds=1)
+    assert acceptor.hung_up == hung_up

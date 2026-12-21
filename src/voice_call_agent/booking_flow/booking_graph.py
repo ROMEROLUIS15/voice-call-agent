@@ -162,6 +162,9 @@ class BookingGraph:
         schema = properties(CheckAvailabilityArguments)
         return self._function("check_availability", schema, self._steps.check_availability)
 
+    def _end_call(self) -> FlowsFunctionSchema:
+        return self._function("end_call", {}, self._way_out.end_call)
+
     def _choose_time(self) -> NodeConfig:
         """The code says the free times, and the model waits for the caller to choose."""
         choice = self._steps.choice
@@ -230,7 +233,7 @@ class BookingGraph:
     def _booked(self) -> NodeConfig:
         """The code says the booking is done; the model waits for the caller."""
         new = self._function("new_request", {}, self._steps.change_request)
-        node = _node(Step.BOOKED, self._tasks.booked, [new])
+        node = _node(Step.BOOKED, self._tasks.booked, [new, self._end_call()])
         booked = self._steps.booked
         if booked is not None:  # Always set on reaching this node; the guard keeps mypy honest.
             node["pre_actions"] = [say(booking_done(self._content, booked.day, booked.start))]
@@ -243,8 +246,7 @@ class BookingGraph:
     def _offer_way_out(self) -> NodeConfig:
         """The code offered to try again or reach the business; the model waits for the answer."""
         keep = self._function("keep_trying", {}, self._way_out.keep_trying)
-        end = self._function("end_call", {}, self._way_out.end_call)
-        node = _node(Step.OFFER_WAY_OUT, self._tasks.offer_way_out, [keep, end])
+        node = _node(Step.OFFER_WAY_OUT, self._tasks.offer_way_out, [keep, self._end_call()])
         node["respond_immediately"] = False
         return node
 
@@ -252,6 +254,7 @@ class BookingGraph:
         """The code says goodbye and the call ends once it was said (Flows' end action)."""
         node = _node(Step.END, self._tasks.end, [])
         node["pre_actions"] = [{"type": "end_conversation", "text": self._content.goodbye}]
+        node["respond_immediately"] = False
         return node
 
     @property

@@ -182,7 +182,7 @@ async def test_the_booking_is_announced_by_the_code_and_the_model_waits() -> Non
         "de la tarde. ¿Algo más en lo que pueda ayudar?"
     ]
     assert booked.get("respond_immediately") is False
-    assert set(_functions(booked)) == {"new_request"}
+    assert set(_functions(booked)) == {"new_request", "end_call"}
 
 
 async def test_a_weekday_that_does_not_match_the_date_is_asked_by_the_code() -> None:
@@ -301,6 +301,25 @@ async def test_the_next_service_is_announced_in_one_line_with_its_read_back() ->
     assert question == "¿Está bien así?"
     assert line.startswith("Listo, la cita de corte quedó agendada")
     assert "Ahora, la de corte y barba. Para confirmar: Corte y barba" in line
+
+
+async def test_after_a_booking_the_caller_can_end_the_call_with_the_same_goodbye() -> None:
+    graph, _ = _graph(await guarded_call())
+    _, end = await _run(_functions(graph.node(Step.BOOKED))["end_call"])
+    assert end is not None and end["name"] == Step.END.value
+    assert end.get("pre_actions") == [
+        {"type": "end_conversation", "text": "Gracias por llamar. Hasta luego."}
+    ]
+    # Nothing is left for the model to say on a call that is ending.
+    assert end.get("respond_immediately") is False
+    assert _functions(end) == {}
+
+
+async def test_after_a_booking_another_appointment_is_still_one_call_away() -> None:
+    graph, _ = _graph(await guarded_call())
+    _, request = await _run(_functions(graph.node(Step.BOOKED))["new_request"])
+    assert request is not None and request["name"] == Step.REQUEST.value
+    assert "end_call" not in _functions(request)
 
 
 async def test_not_booked_offers_nothing_more_to_call() -> None:

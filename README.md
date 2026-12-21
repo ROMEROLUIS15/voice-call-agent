@@ -119,6 +119,12 @@ sequenceDiagram
    reach the business directly, and ends the call, with its goodbye, only if the caller chooses.
    A model response that says nothing is answered by the code ("Perdón, no alcancé a responder.
    ¿Lo repetimos?").
+6. **End.** After a booking the agent asks whether anything else is needed: a question is
+   answered and the call goes on; when the caller needs nothing else, the model calls
+   `end_call`, the code says the goodbye and the call ends. A call in which nobody speaks for
+   60 seconds is ended too, on every entry (Pipecat's idle timeout, `CALL_ENDED_BY_SILENCE`;
+   `speech_pipeline/call_ending.py`). On WhatsApp, a call the caller did not end is also
+   terminated through the Graph API.
 
 ## Architecture
 
@@ -302,7 +308,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   │   ├── calls_webhook_filter.py    #     handles only the `calls` field
 │   │   │   ├── call_event_freshness.py    #     replay protection for call events
 │   │   │   ├── call_admission.py          #     admits a call against this instance's call slots
-│   │   │   └── call_acceptance.py         #     accept or reject through the Graph API, WebRTC negotiation
+│   │   │   └── call_acceptance.py         #     accept, reject or terminate through the Graph API, WebRTC
 │   │   └── browser_webrtc/                #   development practice entry (ADR 0015)
 │   │       ├── practice_routes.py         #     the practice page, its script, the lines it dials, the offer
 │   │       ├── peer_connection.py         #     the browser's WebRTC peer
@@ -319,6 +325,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── language_lock.py               #   locks the call's language on the caller's first turn
 │   │   ├── conversation_runner.py         #   one call from greeting to hang-up, with its trace
 │   │   ├── call_plan.py                   #   what a call says and can do: prompt, greeting, booking flow
+│   │   ├── call_ending.py                 #   the silence limit and the caller's hang-up
 │   │   ├── audio_format.py                #   the audio format each transport fixes
 │   │   ├── read_back_hearing.py           #   whether the caller heard the last read-back whole
 │   │   └── spoken_text.py                 #   strips marks that have no sound before the voice
@@ -337,7 +344,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── back_to_back.py                #   the start of a second service next to the first
 │   │   ├── spoken_lines.py                #   the lines the code says on entering a node
 │   │   ├── stall_count.py                 #   turns in a row that do not move the call forward
-│   │   └── way_out.py                     #   after three stalls: try again or reach the business
+│   │   └── way_out.py                     #   `end_call`; after three stalls, try again or stop
 │   ├── write_guards/                      # every write validated by the code before it reaches the backend
 │   │   └── booking_guard.py               #   a proposal booked only after the caller's answer (ADR 0011)
 │   ├── scheduling_backend/                # the port to the system of record for appointments
@@ -426,6 +433,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── scripted_speech.py             #     speech services that stand in for the providers
 │   │   ├── scripted_settings.py           #     their Pipecat settings
 │   │   ├── loopback_transport.py          #     a transport with no network
+│   │   ├── recording_sinks.py             #     keeps the case's call trace and transcript
 │   │   ├── schedule_conditions.py         #     the backend state each case runs against
 │   │   └── call_transcript.py             #     the call's lines in order
 │   └── text_to_speech_comparison/         #   voice comparison with phone-quality samples
@@ -514,8 +522,8 @@ One golden dataset ([`evals/golden_dataset/`](evals/golden_dataset/)), measured 
 
 | Level | What it runs | Cost | When |
 |---|---|---|---|
-| **Reference conversations** | The active conversation-level golden cases (14) through the real pipeline, language lock and flow, with a scripted model and scripted speech over a loopback transport; checks what each call wrote and the language it was locked to | Free, no provider is called | Every change, in CI |
-| **Model evals** | The real model on the active model-level cases (38), three repetitions, scored by a judge model that reads the prompt and every tool result, against the stored baseline | About 0.85 USD per run with a judge request per criterion (measured 2026-11-20: 0.73 to 0.85 USD, the judge about two thirds); with the judge sending each conversation once with all its criteria (99 requests instead of 195), about 0.60 USD per run (measured 2026-11-21: 0.61 USD for 38 cases, the model under test about 0.33 of it) | When the behaviour fingerprint changes |
+| **Reference conversations** | The active conversation-level golden cases (15) through the real pipeline, language lock and flow, with a scripted model and scripted speech over a loopback transport; checks what each call wrote and the language it was locked to | Free, no provider is called | Every change, in CI |
+| **Model evals** | The real model on the active model-level cases (40), three repetitions, scored by a judge model that reads the prompt and every tool result, against the stored baseline | About 0.85 USD per run with a judge request per criterion (measured 2026-11-20: 0.73 to 0.85 USD, the judge about two thirds); with the judge sending each conversation once with all its criteria (99 requests instead of 195), about 0.60 USD per run (measured 2026-11-21: 0.61 USD for 38 cases, the model under test about 0.33 of it) | When the behaviour fingerprint changes |
 
 ```bash
 uv run pytest tests/evals tests/snapshots                         # reference conversations, snapshots
@@ -540,7 +548,7 @@ uv run --env-file .env --group evals python -m evals.model_evals  # real model +
   the first baseline (ADR 0013).
 - **Selected cases while building.** `--only <case-id-or-tag>` (repeatable) runs only those
   active model-level cases, to check a change cheaply before the full run: `--only
-  several-services` runs 4 of the 38 cases, about 0.06 USD instead of 0.60. It compares that
+  several-services` runs 4 of the 40 cases, about 0.06 USD instead of 0.60. It compares that
   subset with the baseline of every case, its report says so, and it never stores a baseline:
   the full run measures the baseline once, when the change is done.
 - **One judge request per conversation.** The judge scores every criterion a case lists in one

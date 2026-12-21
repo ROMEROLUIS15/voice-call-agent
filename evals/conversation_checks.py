@@ -24,6 +24,8 @@ def conversation_failures(case: GoldenCase, record: ConversationRecord, greeting
         ("scheduling requests timed", bool(trace.backend_requests) or not expected.writes, True),
         ("real failures", sorted(real_failures), sorted(expected.real_failures)),
     ]
+    if expected.agent_ends_call is not None:
+        checks.append(("agent ended the call", record.agent_ended_call, expected.agent_ends_call))
     return [
         f"{name}: expected {wanted!r}, got {actual!r}"
         for name, actual, wanted in checks

@@ -111,6 +111,9 @@ class Expectations(_Strict):
     identity_verified: bool
     agent_interrupted: bool = False
     """The caller barges in and the agent stops talking (INV-7)."""
+    agent_ends_call: bool | None = None
+    """Whether the agent ends the call after the last reply, before the caller hangs up;
+    unset: not checked."""
     quality: tuple[str, ...] = ()
     """Judge criteria (`quality_criteria.py`) the agent's replies must meet."""
 

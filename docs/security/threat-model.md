@@ -110,6 +110,7 @@ Status: **M** mitigated and tested · **P** partial · **F** future phase.
 | T-23 | A slow provider freezes the call (S6) | Explicit timeouts: LLM 10 s with at most one retry, Twilio REST and Graph API 5 s | `test_provider_selection.py`, `test_call_termination.py` | M |
 | T-24 | Saturation of an instance (S1–S4) | Concurrency limit, busy rejection, readiness `503` | `test_call_supervisor.py`, `test_asgi_app.py` | M |
 | T-25 | Deploys cut calls in progress | `GracefulHttpServer` drains calls before uvicorn shuts down | `test_graceful_http_server.py` | M |
+| T-46 | A call left open in silence holds a call slot and spends on speech-to-text (S1–S4, S13) | A call in which nobody speaks for 60 s is ended on every entry (Pipecat's idle timeout, `CALL_ENDED_BY_SILENCE`), and the agent ends a call the caller is done with; a WhatsApp call the caller did not end is terminated through the Graph API. Residual: speech or sound taken for it keeps a call open, with no maximum duration | `test_call_ending.py`, `test_a_call_the_caller_did_not_end_is_terminated_at_meta` | M |
 | T-26 | Provider outage (S6) | Configurable provider fallback (constitution §6) | — | F (phase 4) |
 
 ### 4.6 Secrets, logs and supply chain
@@ -185,3 +186,4 @@ Status: **M** mitigated and tested · **P** partial · **F** future phase.
 | 2026-11-14 | The model wrote the caller's turn and checked a day the caller never said: T-22 gains a check of the day against the caller's final transcripts and a cut of leaked turns before the voice | S5 |
 | 2026-11-14 | T-27: gitleaks missed a database URL with its password (measured with fake secrets); `.gitleaks.toml` adds it and environment files; the Supabase CLI's working folder is ignored | S10 |
 | 2026-11-21 | T-28: the development log file kept the speech provider's key from the `websockets` client's debug header lines; that library is kept at `INFO` and every record's `Authorization` header value is redacted before any sink | S9 |
+| 2026-12-21 | T-46: a silent open call held a call slot for up to 300 s after the conversation was over; a 60 s silence limit, `end_call` after a booking and the Graph API's terminate on WhatsApp | S1–S4, S6, S13 |

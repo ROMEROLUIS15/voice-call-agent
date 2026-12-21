@@ -42,6 +42,11 @@ from voice_call_agent.scheduling_backend.scheduling_errors import (
 from voice_call_agent.scheduling_backend.scheduling_models import CallOutcome
 from voice_call_agent.scheduling_backend.scheduling_port import SchedulingBackend
 from voice_call_agent.speech_pipeline.audio_format import AudioFormat
+from voice_call_agent.speech_pipeline.call_ending import (
+    SILENCE_LIMIT_SECS,
+    report_silence_limit,
+    start_on_connect_and_stop_on_hang_up,
+)
 from voice_call_agent.speech_pipeline.call_plan import CallPlan, plan_call
 from voice_call_agent.speech_pipeline.language_lock import (
     LanguageLock,
@@ -83,6 +88,7 @@ class PipecatConversationRunner:
         scheduling_backend: SchedulingBackend | None = None,
         transcript_sink: ConversationTranscriptSink | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        silence_limit_secs: float = SILENCE_LIMIT_SECS,
     ) -> None:
         """`contents` holds each loaded locale's content: a call starts in `default_locale` and,
         with more than one, locks the caller's language on their first turn of two words or more.
@@ -96,6 +102,7 @@ class PipecatConversationRunner:
         self._backend = scheduling_backend
         self._transcript_sink = transcript_sink
         self._clock = clock
+        self.silence_limit_secs = silence_limit_secs
 
     async def run(
         self,
@@ -105,7 +112,7 @@ class PipecatConversationRunner:
         *,
         startup_error: ErrorCode | None = None,
     ) -> None:
-        """Run until the caller hangs up (or the call is cancelled), then publish its trace."""
+        """Run until the call ends (hang-up, goodbye, silence, cancel), then publish its trace."""
         context = session.trace_context()
         call_logger = bind_call_logger(context)
         log_call_started(call_logger, session.caller_phone, session.identity_verified)
@@ -165,11 +172,13 @@ class PipecatConversationRunner:
                 enable_usage_metrics=True,
             ),
             observers=[*recorder.observers, *plan.observers],
+            idle_timeout_secs=self.silence_limit_secs,
         )
         # Signals belong to the HTTP server, which drains calls before stopping.
         runner = WorkerRunner(handle_sigint=False, handle_sigterm=False)
         start = _conversation_start(plan, assembled, worker, transport, recorder)
-        _start_on_connect_and_stop_on_hang_up(transport, runner, start)
+        report_silence_limit(worker)
+        start_on_connect_and_stop_on_hang_up(transport, runner, start)
         await runner.add_workers(worker)
         await runner.run()
 
@@ -274,16 +283,3 @@ def _conversation_start(
         await flows.initialize(initial_node)
 
     return start_flow
-
-
-def _start_on_connect_and_stop_on_hang_up(
-    transport: BaseTransport, runner: WorkerRunner, start: Callable[[], Awaitable[None]]
-) -> None:
-    async def on_connect(_transport: BaseTransport, _client: object) -> None:
-        await start()
-
-    async def stop(_transport: BaseTransport, _client: object) -> None:
-        await runner.cancel()
-
-    transport.add_event_handler("on_client_connected", on_connect)
-    transport.add_event_handler("on_client_disconnected", stop)

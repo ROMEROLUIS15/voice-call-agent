@@ -1,4 +1,5 @@
-"""Accepting and rejecting WhatsApp calls through the Graph API, with WebRTC negotiation."""
+"""Accepting, rejecting and ending WhatsApp calls through the Graph API, with WebRTC
+negotiation."""
 
 from collections.abc import Awaitable, Callable
 from typing import Protocol
@@ -33,6 +34,10 @@ class CallAcceptor(Protocol):
         ...
 
     async def reject(self, call_id: str) -> None: ...
+
+    async def hang_up(self, call_id: str) -> None:
+        """Terminate an accepted call: closing its media alone does not end it at Meta."""
+        ...
 
 
 class CallAcceptorNotStartedError(Exception):
@@ -92,3 +97,14 @@ class WhatsAppCallAcceptor:
             return
         if not result.get("success", False):
             report_error(ErrorCode.GRAPH_API_REJECT_FAILED, call_id=call_id)
+
+    async def hang_up(self, call_id: str) -> None:
+        if self._api is None:
+            raise CallAcceptorNotStartedError
+        try:
+            result = await self._api.terminate_call_to_whatsapp(call_id)
+        except (aiohttp.ClientError, TimeoutError) as error:
+            report_error(ErrorCode.GRAPH_API_TERMINATE_FAILED, error=error, call_id=call_id)
+            return
+        if not result.get("success", False):
+            report_error(ErrorCode.GRAPH_API_TERMINATE_FAILED, call_id=call_id)

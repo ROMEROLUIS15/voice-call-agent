@@ -33,5 +33,6 @@ class WayOut:
         return StepOutcome({"status": "trying_again"}, Step.REQUEST)
 
     async def end_call(self, _arguments: Mapping[str, Any]) -> StepOutcome:
-        """The caller prefers to stop: the code says goodbye and the call ends."""
+        """The caller prefers to stop, or needs nothing more after a booking: the code says
+        goodbye and the call ends."""
         return StepOutcome({"status": "ending"}, Step.END)

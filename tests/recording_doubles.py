@@ -48,6 +48,7 @@ class RecordingCallAcceptor:
         self.stopped = False
         self.processed: list[WhatsAppWebhookRequest] = []
         self.rejected: list[str] = []
+        self.hung_up: list[str] = []
 
     async def start(self) -> None:
         self.started = True
@@ -62,3 +63,6 @@ class RecordingCallAcceptor:
 
     async def reject(self, call_id: str) -> None:
         self.rejected.append(call_id)
+
+    async def hang_up(self, call_id: str) -> None:
+        self.hung_up.append(call_id)
