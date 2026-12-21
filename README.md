@@ -39,10 +39,10 @@ they just heard.
 | Area | State |
 |---|---|
 | Booking by voice | Works against the in-memory practice schedule and against a local Cronix through its signed API |
-| Phone line (Twilio) | Built and tested; waiting for a Venezuelan number to take real calls |
-| WhatsApp | Built and tested; **paused** until Meta enables *Calling* on the number (it requires a messaging limit of at least 2,000 daily recipients) |
+| Phone line (Twilio) | Built and tested; not offered to Venezuelan callers, who would pay an international call (manifest §10) |
+| WhatsApp | Built and tested; the target entry. **Paused** until Meta's business verification raises the number's messaging limit to the 2,000 daily recipients *Calling* requires; voice work waits for it |
 | Browser practice entry | Development only: talk to the agent from this machine's microphone |
-| Latency | Above the 1.0 s p50 target on practice calls (turn p50 1.92 s, p90 5.84 s, four calls on 2026-11-19); being lowered step by step |
+| Latency | Above the 1.0 s p50 target on practice calls (turn p50 2.06 s, p90 3.13 s, five calls since 2026-11-20 with the stall fallback; p90 was 5.84 s before it); being lowered step by step |
 
 The current phase, what works and the next step are kept in
 [manifest §12](docs/specs/call-module/manifest.md#12-status); the ordered plan is in
@@ -381,6 +381,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── call_trace_recorder.py         #   builds the trace from the pipeline's observers
 │   │   ├── call_trace_store.py            #   where finished traces go
 │   │   ├── pipeline_observers.py          #   observers that feed the trace
+│   │   ├── token_counter.py               #   standalone text estimates for development
 │   │   ├── latency_tracking.py            #   a call's latency from Pipecat's observer
 │   │   ├── turn_latency.py                #   a turn split into the latency budget's segments
 │   │   ├── latency_budget_report.py       #   p50/p95 per channel and segment against the budget
@@ -479,6 +480,10 @@ fixed (constitution §16).
 | **Alerts** | Production monitors | [`docs/observability/alerts.md`](docs/observability/alerts.md) |
 | **Transcripts and debug log** | What was said and what the model received, with the prompt the call ended with (in the caller's language once locked) (development only) | `CONVERSATION_TRANSCRIPTS_DIR`, `LOG_FILE_PATH` |
 
+If the scheduling backend fails to resolve the business at the start of a browser practice call,
+the completed call trace includes the same error code as the initial report. The call still
+continues without a business and cannot book.
+
 Personal data is redacted from traces and logs. Credentials never reach a log: every record's
 `Authorization` header value is redacted before any sink, and the `websockets` library, which
 logs request headers at `DEBUG`, is kept at `INFO` even in the development log file. Keep
@@ -489,6 +494,18 @@ p50/p95 latency per channel against the budget of manifest §6:
 ```bash
 uv run python -m voice_call_agent.observability.latency_budget_report var/call_traces.jsonl
 ```
+
+To estimate the tokens in a piece of text before sending it to a model, use the development
+helper with synthetic text:
+
+```bash
+uv run --group dev python -c 'from voice_call_agent.observability.token_counter import count_tokens; print(count_tokens("Hola", "gpt-4o"))'
+```
+
+This counts plain text, not message framing or tools. It returns `None` when it cannot load a
+tokenizer for that model; it does not substitute a tokenizer. The first lookup may download
+tokenizer data synchronously, so keep the helper out of the call path. Call usage still comes
+from the model provider through Pipecat.
 
 ## Evals
 

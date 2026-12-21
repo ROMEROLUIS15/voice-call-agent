@@ -23,6 +23,9 @@ coverage.xml
 # Personal instructions for coding agents, per developer (never committed)
 CLAUDE.local.md
 
+# Local pointer to CLAUDE.md for other coding agents (never committed)
+/AGENTS.md
+
 # Maintainers' own notes and guides, kept outside the repository
 /GUIA_PRUEBAS_VOICE_AI.pdf
 /voice-ai-testing-guide.md
