@@ -33,7 +33,7 @@ from voice_call_agent.observability.conversation_transcript import (
 )
 from voice_call_agent.observability.cost_estimation import PriceTable
 from voice_call_agent.observability.error_reporting import errors_recorded_by, report_error
-from voice_call_agent.observability.error_taxonomy import ErrorCode
+from voice_call_agent.observability.error_taxonomy import ERROR_CATALOG, ErrorCode
 from voice_call_agent.observability.upstream_attribution import upstreams_recorded_by
 from voice_call_agent.scheduling_backend.scheduling_errors import (
     SchedulingBackendError,
@@ -59,7 +59,12 @@ class ConversationRunner(Protocol):
     """What a call transport invokes to hold a conversation."""
 
     async def run(
-        self, transport: BaseTransport, session: CallSession, audio_format: AudioFormat
+        self,
+        transport: BaseTransport,
+        session: CallSession,
+        audio_format: AudioFormat,
+        *,
+        startup_error: ErrorCode | None = None,
     ) -> None: ...
 
 
@@ -93,13 +98,21 @@ class PipecatConversationRunner:
         self._clock = clock
 
     async def run(
-        self, transport: BaseTransport, session: CallSession, audio_format: AudioFormat
+        self,
+        transport: BaseTransport,
+        session: CallSession,
+        audio_format: AudioFormat,
+        *,
+        startup_error: ErrorCode | None = None,
     ) -> None:
         """Run until the caller hangs up (or the call is cancelled), then publish its trace."""
         context = session.trace_context()
         call_logger = bind_call_logger(context)
         log_call_started(call_logger, session.caller_phone, session.identity_verified)
         recorder = CallTraceRecorder(context, self._services, self._prices)
+        if startup_error is not None:
+            # The transport already reported it, before the call had a recorder.
+            recorder.record_error(ERROR_CATALOG[startup_error])
         last_prompt = _LastSystemPrompt(
             plan_call(
                 session,

@@ -477,6 +477,10 @@ fixed (constitution §16).
 | **Alerts** | Production monitors | [`docs/observability/alerts.md`](docs/observability/alerts.md) |
 | **Transcripts and debug log** | What was said and what the model received, with the prompt the call ended with (in the caller's language once locked) (development only) | `CONVERSATION_TRANSCRIPTS_DIR`, `LOG_FILE_PATH` |
 
+If the scheduling backend fails to resolve the business at the start of a browser practice call,
+the completed call trace includes the same error code as the initial report. The call still
+continues without a business and cannot book.
+
 Personal data is redacted from traces and logs. Credentials never reach a log: every record's
 `Authorization` header value is redacted before any sink, and the `websockets` library, which
 logs request headers at `DEBUG`, is kept at `INFO` even in the development log file. Keep

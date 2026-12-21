@@ -113,6 +113,7 @@ There are **two entries** to one voice engine:
     1. the sender's active WhatsApp session;
     2. the business that has the sender as a client (if several, the one of their next active appointment);
     3. if it cannot be decided: the agent **asks** "Which business do you want to book with?" and resolves the name against the active businesses (fuzzy match with confirmation). **Never guess.**
+*   **Browser practice:** when the scheduling backend fails to resolve the business before the conversation starts, the call continues without one and cannot book. The initial report logs and counts the error once; the completed call trace retains the same code without reporting it again.
 
 ### 4.2 Steps
 1.  **Entry.** The transport validates the webhook signature and asks the backend for the call context through `BusinessResolver.resolve_call_business` (`POST /v1/calls/start` with the `channel`).
