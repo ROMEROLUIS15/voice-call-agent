@@ -37,7 +37,9 @@ repos:
         stages: [manual]
       - id: pip-audit
         name: pip-audit (known vulnerable dependencies)
-        entry: uv run pip-audit --skip-editable --progress-spinner off
+        # CVE-2026-137940: pillow 13.0.0 (from pipecat-ai) crashes in ImageMath, which nothing here
+        # calls, and has no fixed release (2026-12-21). Remove this once pillow publishes one.
+        entry: uv run pip-audit --skip-editable --progress-spinner off --ignore-vuln CVE-2026-137940
         language: system
         pass_filenames: false
         stages: [manual]
