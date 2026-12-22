@@ -386,7 +386,7 @@ what the model reads or says needs model evals (`--write-baseline`, about 0.60 U
    `adapters/language_model_providers/openrouter_model.py` sends `reasoning.effort=low`; the
    model still reasons 277 to 400 tokens before a function call. Turn it off with OpenRouter's
    `reasoning.enabled=false`: the D4 measurement sent it through the service's own routing
-   (Together, then Venice, every parameter required) and Together answered; Venice is still to be
+   (Together, then Venice, every parameter required) and Together answered; the fallback was not
    checked with it. Expected: about
    0.45 s less per function turn and 0.17 s per reply (D4 measurement). Adopted only if the
    model evals keep every security measure at 1.00 (`asks-which-day`, `books-what-was-asked`,

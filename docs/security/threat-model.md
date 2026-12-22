@@ -45,7 +45,7 @@ Living document: every change that touches an attack surface updates it in the s
 | S3 | Meta `calls` webhook and its subscription check | `GET`/`POST /whatsapp/webhook` |
 | S4 | WhatsApp WebRTC media | Negotiated by the Graph API |
 | S5 | Language model | Everything the caller says reaches the prompt |
-| S6 | Providers: Deepgram, LLM (through OpenRouter to Together or Venice, or Groq directly), Twilio REST, Graph API | Outbound calls |
+| S6 | Providers: Deepgram, LLM (through OpenRouter to Together, CoreWeave or DigitalOcean, or Groq directly), Twilio REST, Graph API | Outbound calls |
 | S7 | Scheduling backend (Cronix `phone-agent-api`) | Outbound signed HTTP (phase 1) |
 | S8 | HTTP surface in general | Health endpoints, errors, headers, hosts |
 | S9 | Logs and traces | Everything the service writes |
@@ -189,3 +189,4 @@ Status: **M** mitigated and tested · **P** partial · **F** future phase.
 | 2026-11-21 | T-28: the development log file kept the speech provider's key from the `websockets` client's debug header lines; that library is kept at `INFO` and every record's `Authorization` header value is redacted before any sink | S9 |
 | 2026-12-21 | T-46: a silent open call held a call slot for up to 300 s after the conversation was over; a 20 s silence limit, `end_call` after a booking and the Graph API's terminate on WhatsApp | S1–S4, S6, S13 |
 | 2026-12-21 | T-29, R-10: one advisory without a fixed release, in code nothing here runs, is ignored by its identifier; every other advisory still fails the check | S10 |
+| 2026-12-21 | The model's fallback providers are CoreWeave and DigitalOcean instead of Venice, still through OpenRouter and required not to collect data: two new destinations of what callers say, both with headquarters in the United States | S6 |

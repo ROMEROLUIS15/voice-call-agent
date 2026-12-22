@@ -68,7 +68,7 @@ class ServiceSettings(BaseSettings):
     tts_voice_en: str = "aura-2-helena-en"
 
     llm_provider: LanguageModelProvider = LanguageModelProvider.OPENROUTER
-    """OpenRouter, to Together then Venice (manifest §7, ADR 0020)."""
+    """OpenRouter, to Together, then its fallbacks (manifest §7, ADR 0020)."""
     llm_model: str | None = None
     llm_request_timeout_seconds: float = 10.0
     llm_stall_timeout_seconds: float = Field(default=3.0, gt=0, le=10.0)

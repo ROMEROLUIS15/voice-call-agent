@@ -1,11 +1,12 @@
-"""The service's model through OpenRouter, served by Together or, when Together fails, by Venice.
+"""The service's model through OpenRouter, served by Together or, when Together fails, by the
+fallback providers: CoreWeave, then DigitalOcean.
 
-OpenRouter routes each request to Together first and, on a rate limit or failure, to Venice: the
-two fastest providers of the model when it was chosen (ADR 0020), with every parameter the service
-sends, and neither may collect the data (manifest §10, §11). A request that shows no sign of life
-within `stall_timeout_seconds` is sent again to Venice alone, and after two such stalls the
-rest of the call goes to Venice (`first_token_guard.py`). Which one answered goes to the call
-trace.
+OpenRouter routes each request to Together first and, on a rate limit or failure, to the next in
+order: chosen by measurement (ADR 0020), with every parameter the service sends, and none may
+collect the data (manifest §10, §11). There are two fallbacks because a provider can stop serving
+the model without notice. A request that shows no sign of life within `stall_timeout_seconds` is
+sent again to the fallbacks alone, and after two such stalls so is the rest of the call
+(`first_token_guard.py`). Which one answered goes to the call trace.
 
 Another model (`LLM_MODEL`, to measure candidates) goes to any provider that serves it with every
 parameter sent and does not collect the data.
@@ -36,18 +37,20 @@ from voice_call_agent.settings.sections import LanguageModelSettings
 
 DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash"
 """OpenRouter's id for the model the service uses (manifest §7, ADR 0020)."""
-TOGETHER_THEN_VENICE = OpenRouterProviderPreferences(
-    order=["together", "venice"],
-    only=["together", "venice"],
+FALLBACK_PROVIDERS = ["coreweave", "digitalocean"]
+"""OpenRouter's ids of the providers that serve the model when Together does not, in order."""
+DEFAULT_ROUTE = OpenRouterProviderPreferences(
+    order=["together", *FALLBACK_PROVIDERS],
+    only=["together", *FALLBACK_PROVIDERS],
     allow_fallbacks=False,
     require_parameters=True,
     data_collection="deny",
 )
-"""Together first, Venice when Together fails, never another provider: both serve the model with
-tools and reasoning effort at the same price, and neither may collect the call's data."""
-VENICE_ONLY = OpenRouterProviderPreferences(
-    order=["venice"],
-    only=["venice"],
+"""Together first, the fallbacks when it fails, never another provider: all serve the model with
+tools and reasoning effort, and none may collect the call's data."""
+FALLBACK_ROUTE = OpenRouterProviderPreferences(
+    order=FALLBACK_PROVIDERS,
+    only=FALLBACK_PROVIDERS,
     allow_fallbacks=False,
     require_parameters=True,
     data_collection="deny",
@@ -119,7 +122,7 @@ class TimeBoundOpenRouterLLMService(OpenRouterLLMService):
 
         async def fallback() -> CompletionStream:
             stream: AsyncStream[ChatCompletionChunk] = await self._client.chat.completions.create(
-                **_routed(self._last_params, fallback_provider or VENICE_ONLY)
+                **_routed(self._last_params, fallback_provider or FALLBACK_ROUTE)
             )
             return stream
 
@@ -164,9 +167,7 @@ class _UpstreamReportingStream:
 def openrouter_model_factory(settings: LanguageModelSettings) -> Callable[[str], AIService]:
     api_key = settings.api_key.get_secret_value()
     model = settings.model or DEFAULT_MODEL
-    routing = (
-        TOGETHER_THEN_VENICE if model == DEFAULT_MODEL else ANY_PROVIDER_WITHOUT_DATA_COLLECTION
-    )
+    routing = DEFAULT_ROUTE if model == DEFAULT_MODEL else ANY_PROVIDER_WITHOUT_DATA_COLLECTION
 
     def create(system_prompt: str) -> AIService:
         model_settings = OpenRouterLLMSettings(
@@ -180,7 +181,7 @@ def openrouter_model_factory(settings: LanguageModelSettings) -> Callable[[str],
             settings=model_settings,
             request_timeout_seconds=settings.request_timeout_seconds,
             stall_timeout_seconds=settings.stall_timeout_seconds,
-            fallback=VENICE_ONLY if routing is TOGETHER_THEN_VENICE else None,
+            fallback=FALLBACK_ROUTE if routing is DEFAULT_ROUTE else None,
         )
 
     return create

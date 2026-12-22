@@ -31,7 +31,8 @@ upstream = "Groq"
 
 [llm."openrouter/deepseek/deepseek-v4.1-flash"]
 # https://openrouter.ai/api/v1/models/deepseek/deepseek-v4.1-flash/endpoints, consulted
-# 2026-10-28: Together's endpoint; Venice charges the same, but its share is marked incomplete.
+# 2026-12-21: Together's endpoint. The fallbacks charge less (CoreWeave 0.13 / 0.59, DigitalOcean
+# 0.195 / 0.78); a call they served is estimated at these prices and marked incomplete.
 usd_per_million_input_tokens = 0.30
 usd_per_million_output_tokens = 1.20
 upstream = "Together"
