@@ -459,9 +459,20 @@ booked a second appointment; the first stayed, and the caller was never told. Ac
 the maintainer calls. It must be closed before real callers use any entry: by this stage or, if an
 entry opens first, by F1.
 
+**The rule of the stage: changing an appointment is not booking another.** The agent works out which
+one the caller decided before it does anything:
+
+| The caller | What it is | Appointments after it |
+|---|---|---|
+| Corrects or moves what they booked ("mejor a las cuatro", "cámbiame la hora") | A change of that appointment | The same one, moved |
+| Wants one more, for them or for someone else ("y otra para mi hijo") | A second appointment | Two |
+| Could mean either ("¿y a las cuatro?") | Unknown | The agent asks whether to move it or book another, and writes nothing until told |
+
 - [ ] **F1. Until it can change an appointment, the agent says so.** Asked to change or cancel, it
       says it cannot do it by phone, that the appointment stands and that the business can do it;
-      it never offers a new time as if it were a change. Not needed if F2 to F6 come first.
+      it never offers a new time as if it were a change. A caller who wants a second appointment
+      still books it, and when it is not clear which, the agent asks. Golden cases for the three
+      rows above, with "a change never books a second one" as a security measure. Not needed if F2 to F6 come first.
 - [ ] **F2. Cronix's endpoints**: `GET /v1/my-appointments`, `POST /v1/appointments/{id}/reschedule`
       and `/cancel` in `phone-agent-api`, over the functions its WhatsApp agent uses, with the
       same lock, idempotency key and identity check as the contract. Tried in the local Cronix.
@@ -475,8 +486,7 @@ entry opens first, by F1.
       - From the first request ("quiero cambiar mi cita") and after a booking. A change right after
         a booking is about that appointment, without asking which one.
       - With several appointments, the code reads them and the caller chooses.
-      - "Another appointment" and "change this one" are different functions; when it is not clear
-        which, the agent asks.
+      - "Another appointment" and "change this one" are different functions, by the rule above.
       - The read-back of a change says the old time and the new one; that of a cancellation says
         what is cancelled. The result is said by the code.
 - [ ] **F6. Identity** (INV-4): on the phone line, the second factor before reading, changing or
@@ -485,6 +495,7 @@ entry opens first, by F1.
 - [ ] **F7. Golden cases with invented data**, with their security measures at 1.00:
       - a change right after a booking leaves one appointment, at the new time;
       - another appointment after a booking leaves two;
+      - a request that could be either writes nothing until the caller says which;
       - a change to a time already taken leaves the first as it was;
       - a cancellation the caller does not confirm cancels nothing;
       - without the second factor, nothing is read, changed or cancelled (AC-7).
