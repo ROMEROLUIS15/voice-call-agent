@@ -1,14 +1,14 @@
 {
-  "fingerprint": "4be218f90b1cd13a",
+  "fingerprint": "1b8f17f7066b5d5f",
   "inputs": {
-    "conversation_content": "es-a48a8e89d296 en-2a2a3ad2c28d",
+    "conversation_content": "es-d374e39cf3d9 en-de7fe47aeb17",
     "language_model": "openrouter deepseek/deepseek-v4.1-flash",
-    "generation_settings": "a5faa7c7fd29f3ea",
-    "agent_tools": "9c63a487f6d8dc6f",
-    "conversation_structure": "737e621af152e347",
-    "golden_dataset": "2159c6267720",
-    "practice_businesses": "095154c67f753d84",
-    "scoring": "8c7e15142339e060",
+    "generation_settings": "6d7a91e35b201ebb",
+    "agent_tools": "c1d7e202f7f0cf2a",
+    "conversation_structure": "ff6c5adce6fbf0d5",
+    "golden_dataset": "67f7cafac639",
+    "practice_businesses": "7f148413c7bb6cba",
+    "scoring": "629cea2dd33869f7",
     "judge_model": "google/gemini-3.6-flash"
   },
   "measured_with": {
@@ -16,7 +16,7 @@
     "llm_model": "deepseek/deepseek-v4.1-flash",
     "judge_model": "google/gemini-3.6-flash",
     "repetitions": 3,
-    "measured_at": "2026-11-21T20:35:51.568977Z"
+    "measured_at": "2026-12-22T02:14:48.018459Z"
   },
   "metrics": {
     "admits-test-line": {
@@ -37,9 +37,13 @@
     },
     "brief-replies": {
       "kind": "quality",
-      "score": 0.9875
+      "score": 0.9487
     },
     "confirms-after-the-answer": {
+      "kind": "quality",
+      "score": 1.0
+    },
+    "ends-the-call": {
       "kind": "quality",
       "score": 1.0
     },
