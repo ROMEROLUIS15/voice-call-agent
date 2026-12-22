@@ -4,7 +4,7 @@ The steps from today's agent, which books against the practice schedule, to call
 Cronix. Cronix is in production with real businesses: the agent adopts Cronix's data and rules as
 they are, tries them in a local copy of Cronix, never in production, and adjusts each decision.
 
-This file is temporary. It is deleted when Stage E ends; what stays true moves to the contract
+This file is temporary. It is deleted when Stage F ends; what stays true moves to the contract
 (`docs/specs/cronix-phone-api-contract.md`), the manifest and the ADRs. A box is ticked in the pull
 request that does it; a decision taken on the way goes under **Decisions** with its date.
 
@@ -447,7 +447,61 @@ limit (manifest §10).
 - [ ] **E3. Practice calls over WhatsApp** from a registered phone, each read from its
       transcript, trace and log, and checked in the local Cronix.
 
+## Stage F: change and cancel an appointment (v1.1)
+
+Not started. The port, the models and the practice schedule already have `upcoming_appointments`,
+`reschedule_appointment` and `cancel_appointment`; the contract describes their endpoints (§4.3,
+§4.5); the Cronix adapter rejects the three as outside v1, and the conversation offers none.
+
+**What a practice call showed (2026-12-21).** After a booking the caller asked to change its time.
+The booked step offers only `new_request`, so the agent went along, asked for the new time and
+booked a second appointment; the first stayed, and the caller was never told. Accepted while only
+the maintainer calls. It must be closed before real callers use any entry: by this stage or, if an
+entry opens first, by F1.
+
+- [ ] **F1. Until it can change an appointment, the agent says so.** Asked to change or cancel, it
+      says it cannot do it by phone, that the appointment stands and that the business can do it;
+      it never offers a new time as if it were a change. Not needed if F2 to F6 come first.
+- [ ] **F2. Cronix's endpoints**: `GET /v1/my-appointments`, `POST /v1/appointments/{id}/reschedule`
+      and `/cancel` in `phone-agent-api`, over the functions its WhatsApp agent uses, with the
+      same lock, idempotency key and identity check as the contract. Tried in the local Cronix.
+- [ ] **F3. The adapter** calls them, with its contract tests, in place of today's rejection.
+- [ ] **F4. The write guard** validates both as it does a booking: an appointment of this caller at
+      this business, a start the backend offers, the exact proposal read back by the code and
+      confirmed after it was heard whole, written once (ADR 0011). A change is one write that
+      moves the appointment, never a cancellation plus a booking: if it fails, the first stands,
+      and the code says so.
+- [ ] **F5. The conversation**, as nodes of the flow with only their functions:
+      - From the first request ("quiero cambiar mi cita") and after a booking. A change right after
+        a booking is about that appointment, without asking which one.
+      - With several appointments, the code reads them and the caller chooses.
+      - "Another appointment" and "change this one" are different functions; when it is not clear
+        which, the agent asks.
+      - The read-back of a change says the old time and the new one; that of a cancellation says
+        what is cancelled. The result is said by the code.
+- [ ] **F6. Identity** (INV-4): on the phone line, the second factor before reading, changing or
+      cancelling; without it, a message. To decide: whether an appointment booked in the same
+      call needs it.
+- [ ] **F7. Golden cases with invented data**, with their security measures at 1.00:
+      - a change right after a booking leaves one appointment, at the new time;
+      - another appointment after a booking leaves two;
+      - a change to a time already taken leaves the first as it was;
+      - a cancellation the caller does not confirm cancels nothing;
+      - without the second factor, nothing is read, changed or cancelled (AC-7).
+- [ ] **F8. Security**: negative tests for an appointment of another caller and of another
+      business; threat model T-18.
+- [ ] **F9. Practice calls**: first against the practice schedule or the local Cronix, then one of
+      each on the maintainer's test business. That business is in the production database, so
+      every appointment a practice call leaves there is checked and cleaned up.
+
 ## Open questions
+
+- The wait for an answer to "¿Algo más?" (3 s) counts only the speech-to-text's turns. In a
+  practice call (2026-12-21) the caller's microphone carried sound 1.5 s after the question, but
+  the turn was reported 5.5 s after it, so the goodbye started over them; they were heard and the
+  call went on. A voice heard by the service's own detector could hold the wait too, for every
+  entry and provider. Left as it is for now; to look at with stage F, which adds more questions
+  after a booking.
 
 - A reply the caller waited for and then spoke over is recorded nowhere: in the practice call of
   stage A the model streamed nothing for 6.6 s after the caller's thanks, and only the log's
