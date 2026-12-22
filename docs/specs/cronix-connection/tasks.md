@@ -493,6 +493,19 @@ entry opens first, by F1.
 - [ ] **F9. Practice calls**: first against the practice schedule or the local Cronix, then one of
       each on the maintainer's test business. That business is in the production database, so
       every appointment a practice call leaves there is checked and cleaned up.
+- [ ] **F10. Correct the name of an appointment.** In a practice call (2026-12-21) the caller came
+      back over the goodbye to correct the name just booked. The agent asked for the right name
+      and only then said it could not change it; the appointment kept the first one. Until it can,
+      it says so before asking for the name (F1).
+      - The contract has no operation for it (§4.5 moves the day and the time only): it is added
+        there first, then in the port, the practice schedule and the adapter.
+      - To decide in Cronix: it finds the client by phone, so whether the correction renames that
+        client, and with it their other appointments, or only this appointment.
+      - The same guard as F4: the new name read back and confirmed, written once, never a second
+        appointment. The same identity as F6: the name is part of the phone line's second factor,
+        so changing it without that check would weaken it.
+      - Golden case with invented data: after a correction there is one appointment, at the same
+        day and time, with the new name.
 
 ## Open questions
 
