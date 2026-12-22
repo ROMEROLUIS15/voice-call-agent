@@ -9,6 +9,8 @@ from pipecat.frames.frames import (
     Frame,
     UserStartedSpeakingFrame,
     UserStoppedSpeakingFrame,
+    VADUserStartedSpeakingFrame,
+    VADUserStoppedSpeakingFrame,
 )
 from pipecat.observers.base_observer import FramePushed
 
@@ -113,3 +115,13 @@ async def test_nothing_follows_a_line_spoken_over_or_dropped_before_it_started()
     await _push(hearing, BotStartedSpeakingFrame())  # The reply to what they said.
     await _push(hearing, BotStoppedSpeakingFrame())
     heard.assert_not_awaited()
+
+
+async def test_a_voice_without_a_turn_does_not_count_against_a_read_back() -> None:
+    hearing = LineHearing()
+    hearing.arm()
+    await _push(hearing, BotStartedSpeakingFrame())
+    await _push(hearing, VADUserStartedSpeakingFrame())  # A cough.
+    await _push(hearing, VADUserStoppedSpeakingFrame())
+    await _push(hearing, BotStoppedSpeakingFrame())
+    assert hearing.heard()  # Reading it again would block the booking.

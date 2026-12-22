@@ -26,6 +26,7 @@ from voice_call_agent.observability.backend_timing import TimedSchedulingBackend
 from voice_call_agent.observability.call_trace_recorder import CallTraceRecorder
 from voice_call_agent.scheduling_backend.scheduling_models import BusinessContext
 from voice_call_agent.scheduling_backend.scheduling_port import SchedulingBackend
+from voice_call_agent.speech_pipeline.goodbye_hearing import GoodbyeHearing
 from voice_call_agent.speech_pipeline.language_lock import ModelInstructions
 from voice_call_agent.speech_pipeline.line_hearing import LineHearing
 from voice_call_agent.write_guards.booking_guard import BookingGuard
@@ -67,7 +68,8 @@ def plan_call(
     today = today_in(business.timezone)
     role = booking_prompt(content, business, today)
     hearing = LineHearing()  # A "sí" said over the read-back books nothing.
-    goodbye = LineHearing()  # A goodbye spoken over does not end the call.
+    # A goodbye spoken over, even by a voice that brought no turn, does not end the call.
+    goodbye = GoodbyeHearing(words=lambda: recorder.caller_words, call_id=session.call_id)
     graph = _booking_graph(
         session,
         business,
@@ -126,7 +128,7 @@ def _booking_graph(
     recorder: CallTraceRecorder,
     today: date,
     hearing: LineHearing,
-    goodbye: LineHearing,
+    goodbye: GoodbyeHearing,
     answer_wait_secs: float,
 ) -> BookingGraph:
     """The booking conversation of a call whose business was resolved, in `content`'s locale."""
@@ -160,6 +162,7 @@ def _booking_graph(
             business_name=business.name,
             call_id=session.call_id,
             watch=goodbye.arm,
+            voice_unanswered=goodbye.voice_unanswered,
             answer_wait_secs=answer_wait_secs,
         ),
         on_read_back=hearing.arm,

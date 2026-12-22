@@ -91,6 +91,51 @@ async def test_thanks_over_the_last_line_get_it_again_and_no_full_goodbye() -> N
     assert call.lines[-2:] == [_LAST, _LAST]
 
 
+async def test_a_voice_without_a_turn_over_the_goodbye_keeps_the_call_open(
+    log_messages: list[str],
+) -> None:
+    async with a_booking_call(answer_wait_secs=5.0) as call:
+        await call.book()
+        await call.says("No, nada más.")
+        await call.makes_noise_over_the_next_line()
+        goodbye = _AGREED.format(business=call.business)
+        await call.line_said(goodbye)  # The noise did not cut it.
+        await asyncio.sleep(2.0)  # Longer than the transport takes to hang up.
+        assert not call.task.done()
+        await call.says(_QUESTION)  # The transcript arrives late and is answered.
+        await call.line_said(SCRIPTED_REPLY)
+        assert not call.task.done()
+    assert any("spoken over by a voice alone" in message for message in log_messages)
+
+
+async def test_words_after_a_voice_over_the_goodbye_give_the_next_one_in_full() -> None:
+    async with a_booking_call(answer_wait_secs=_WAIT_S) as call:
+        await call.book()
+        await call.says("No, nada más.")
+        await call.makes_noise_over_the_next_line()
+        await call.line_said(_AGREED.format(business=call.business))
+        await call.says(_QUESTION)
+        await call.line_said(SCRIPTED_REPLY)
+        await until(call.task.done)
+    assert call.last_line == _UNANSWERED.format(business=call.business)
+
+
+async def test_noise_over_every_goodbye_gets_two_and_the_call_ends(
+    log_messages: list[str],
+) -> None:
+    async with a_booking_call(answer_wait_secs=_WAIT_S) as call:
+        await call.book()
+        await call.says("No, nada más.")
+        await call.makes_noise_over_the_next_line()
+        await call.makes_noise_over_the_next_line()
+        await until(call.task.done)
+    assert call.lines[-1].endswith(f"{_AGREED.format(business=call.business)} {_LAST}") or (
+        call.lines[-1] == _LAST
+    )
+    assert call.trace.errors == []
+    assert any("ending on a capped goodbye" in message for message in log_messages)
+
+
 async def test_no_answer_after_the_booking_gets_the_goodbye_and_the_call_ends(
     log_messages: list[str],
 ) -> None:

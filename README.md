@@ -123,11 +123,15 @@ sequenceDiagram
    answered and the call goes on; when the caller needs nothing else, the model calls
    `end_call`, the code says the goodbye with the business's name and the call ends once it was
    heard. A caller who speaks over the goodbye is listened to instead; ending again gets only
-   "Hasta luego.". A caller who says nothing for 3 seconds after a booking gets the goodbye and
-   the call ends (`booking_flow/farewell.py`). Elsewhere, a call in which nobody speaks for
-   20 seconds is ended, on every entry, as a safety net (Pipecat's idle timeout,
-   `CALL_ENDED_BY_SILENCE`; `speech_pipeline/call_ending.py`). On WhatsApp, a call the caller
-   did not end is also terminated through the Graph API.
+   "Hasta luego.". A voice the service's own detector hears over it, with no turn from the
+   speech-to-text, keeps the call open too without cutting the line; if still nothing is
+   transcribed, the next goodbye is the short one and ends the call. A caller who says nothing
+   for 3 seconds after a booking gets the goodbye and the call ends
+   (`booking_flow/farewell.py`). Elsewhere, a call in which nobody speaks for 20 seconds is
+   ended, on every entry, as a safety net (Pipecat's idle timeout, `CALL_ENDED_BY_SILENCE`;
+   `speech_pipeline/call_ending.py`). Closing each speech connection waits at most 0.5 s for the
+   provider, so a stalled one does not hold the hang-up. On WhatsApp, a call the caller did not
+   end is also terminated through the Graph API.
 
 ## Architecture
 
@@ -330,7 +334,8 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── call_plan.py                   #   what a call says and can do: prompt, greeting, booking flow
 │   │   ├── call_ending.py                 #   silence limit, unanswered goodbye, caller's hang-up
 │   │   ├── audio_format.py                #   the audio format each transport fixes
-│   │   ├── line_hearing.py                #   whether a read-back or a goodbye was heard whole
+│   │   ├── line_hearing.py                #   whether a line of the code was heard whole
+│   │   ├── goodbye_hearing.py             #   for a goodbye, a voice without a turn counts too; capped
 │   │   └── spoken_text.py                 #   strips marks that have no sound before the voice
 │   ├── booking_flow/                      # the booking conversation as a Pipecat Flows graph (ADR 0019)
 │   │   ├── booking_graph.py               #   the nodes, built per call from its business

@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from functools import partial
 from unittest.mock import AsyncMock
 
+from pipecat.frames.frames import VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame
+
 from evals.conversation_harness.loopback_transport import LoopbackTransport
 from evals.conversation_harness.schedule_conditions import harness_clock
 from evals.conversation_harness.scripted_language_model import ScriptedLanguageModel
@@ -56,6 +58,8 @@ class BookingCall:
     turns: list[str]
     _heard_before: int = 0
     """How many times the agent had started speaking when the caller last spoke."""
+    _noisy_start: int = 0
+    """The start of the last line a noise was made over."""
 
     @property
     def lines(self) -> list[str]:
@@ -99,6 +103,16 @@ class BookingCall:
         await until(partial(_started_after, output, self._heard_before))
         self._heard_before = output.speech_starts
         await self.stt.caller_says(text)
+
+    async def makes_noise_over_the_next_line(self) -> None:
+        """The service's VAD hears a voice as the agent starts its next line, and the
+        speech-to-text reports no turn: a cough, a television or a stalled provider."""
+        output = self.transport.output()
+        await until(partial(_started_after, output, max(self._heard_before, self._noisy_start)))
+        self._noisy_start = output.speech_starts
+        await self.stt.broadcast_frame(VADUserStartedSpeakingFrame)
+        await asyncio.sleep(0.05)
+        await self.stt.broadcast_frame(VADUserStoppedSpeakingFrame)
 
     async def book(self) -> None:
         """The two turns that book, up to the end of "¿Algo más en lo que pueda ayudar?"."""

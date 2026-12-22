@@ -16,7 +16,23 @@ from pipecat.services.ai_service import AIService
 from pipecat.services.settings import STTSettings, TTSSettings
 from pipecat.services.stt_service import STTService
 from pipecat.services.tts_service import TTSService
+from pipecat.services.websocket_service import WebsocketService
 from pipecat.transports.base_transport import BaseTransport
+
+SPEECH_CLOSE_TIMEOUT_SECS = 0.5
+"""How long closing a speech connection waits for the provider to acknowledge it. The `EndFrame`,
+and with it the hang-up, waits for each in turn: at Pipecat's 2 s each, a practice call whose
+peers did not answer closed 5 s after its goodbye (2026-12-21), where in 13 earlier calls they
+acknowledged in 0.1 to 0.2 s."""
+
+
+def _bounded_closing[Service: FrameProcessor](service: Service) -> Service:
+    """Sets the bound on a websocket speech service of any provider. The attribute behind
+    Pipecat's `ws_close_timeout` is set here because Flux does not pass that argument on
+    (Pipecat 1.14), and so that no provider added later can skip it."""
+    if isinstance(service, WebsocketService):
+        service._ws_close_timeout = SPEECH_CLOSE_TIMEOUT_SECS
+    return service
 
 
 @dataclass(frozen=True)
@@ -76,11 +92,11 @@ async def assemble_speech_pipeline(
     pipeline = Pipeline(
         [
             transport.input(),
-            factories.create_stt(),
+            _bounded_closing(factories.create_stt()),
             *lock,
             aggregators.user(),
             language_model,
-            factories.create_tts(),
+            _bounded_closing(factories.create_tts()),
             transport.output(),
             aggregators.assistant(),
         ]

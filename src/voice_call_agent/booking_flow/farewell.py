@@ -40,12 +40,14 @@ class Farewell:
         call_id: str,
         watch: WatchGoodbye,
         answer_wait_secs: float,
+        voice_unanswered: Callable[[], bool] = lambda: False,
     ) -> None:
         self.content = content  # The graph swaps it once the caller's language is locked.
         self._business_name = business_name
         self._call_id = call_id
         self._watch = watch
         self._answer_wait_secs = answer_wait_secs
+        self._voice_unanswered = voice_unanswered
         self._waiting = False
         self._agreed = False
         self._said = False
@@ -64,15 +66,20 @@ class Farewell:
     def goodbye(self) -> ActionConfig:
         """The goodbye for a caller who ends the call: once one was said and spoken over, only a
         short last line, so thanks said over it do not repeat it."""
-        if self._said:
-            return self._line(self.content.last_goodbye)
-        phrase = self.content.goodbye_agreed if self._agreed else self.content.goodbye
-        return self._line(phrase.format(business_name=self._business_name))
+        return self._goodbye(short=self._said)
 
     def unanswered(self) -> ActionConfig:
         """The goodbye for a caller who said nothing: a normal end, told apart in the log."""
         logger.bind(call_id=self._call_id).info("saying goodbye: nobody answered")
-        return self._line(self.content.goodbye.format(business_name=self._business_name))
+        self._agreed = False  # "Perfecto" would answer nothing.
+        return self._goodbye(short=False)
+
+    def _goodbye(self, *, short: bool) -> ActionConfig:
+        # Short too after a voice that brought no words: a television must not repeat it whole.
+        if short or self._voice_unanswered():
+            return self._line(self.content.last_goodbye)
+        phrase = self.content.goodbye_agreed if self._agreed else self.content.goodbye
+        return self._line(phrase.format(business_name=self._business_name))
 
     def _line(self, text: str) -> ActionConfig:
         action = {"type": "goodbye", "handler": _say_goodbye, "text": text, "farewell": self}
