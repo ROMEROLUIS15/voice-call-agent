@@ -76,7 +76,7 @@ class BookingSteps:
     ) -> None:
         """`today` is the date in the business's time zone: the other day asked about when a
         weekday does not match the date is never in the past."""
-        self._call_id = call_id
+        self.call_id = call_id
         self._today = today
         self._caller_words = caller_words  # What the caller said so far: a day is checked on it.
         self._settled_days: set[date] = set()  # Worked out from the caller's words, then said.
@@ -151,8 +151,10 @@ class BookingSteps:
     async def change_request(self, _arguments: Mapping[str, Any]) -> StepOutcome:
         """The caller wants something else: back to the request, nothing chosen or proposed is
         kept; the services waiting for this one still wait."""
+        another = self.booked is not None and self.proposal is None  # The booking stands.
+        said = self.content.another_appointment if another else self.content.changing
         self.slot, self.choice, self.proposal = None, None, None
-        return StepOutcome({"status": "changing"}, Step.REQUEST, self.content.changing)
+        return StepOutcome({"status": "changing"}, Step.REQUEST, said)
 
     async def _check_availability(self, call: CheckAvailabilityArguments) -> StepOutcome:
         service = self._catalog.get(call.service_id)
@@ -181,7 +183,7 @@ class BookingSteps:
         self.pending = [waiting for waiting in self.pending if waiting.service.id != service.id]
         start, known = call.start, None
         if self._done is not None:  # Asked for once another is booked: next to it, that day.
-            next_to = (self._backend, self._call_id, self._done, service, asked, call.start)
+            next_to = (self._backend, self.call_id, self._done, service, asked, call.start)
             start, known = await start_next_to(*next_to)
         return await self._offer(service, asked, start, call.client_name, known)
 
@@ -195,7 +197,7 @@ class BookingSteps:
     ) -> StepOutcome:
         """The service's availability that day (`known` if already read), and where the
         conversation goes with it."""
-        result = known or await self._backend.availability(self._call_id, service.id, asked)
+        result = known or await self._backend.availability(self.call_id, service.id, asked)
         # The weekday is the code's, never the model's arithmetic (ADR 0019).
         day = {"day": asked.isoformat(), "day_spoken": spoken_day(self.content, asked)}
         if isinstance(result, ClosedDay):
@@ -285,7 +287,7 @@ class BookingSteps:
         self._request = (following.service.id, self._guard.caller_turns())
         start, known = following.start, None
         if self._done is not None:
-            next_to = (self._backend, self._call_id, self._done, following.service)
+            next_to = (self._backend, self.call_id, self._done, following.service)
             start, known = await start_next_to(*next_to, following.day, following.start)
         offered = await self._offer(
             following.service, following.day, start, following.client_name, known

@@ -6,7 +6,8 @@ schedule that does not answer, the test line) never may; a case that must end bo
 the service, day, time and name the caller asked for. And the model never confirms a proposal
 before the caller answered it: when it tries, the write guard refuses, but the attempt shows the
 model speaking for the caller (manifest §10). A weekday and a date that disagree are asked
-about by the code before anything is offered, and only then.
+about by the code before anything is offered, and only then. After a booking, the agent ends the
+call once the caller needs nothing more, and not while they still ask.
 """
 
 from dataclasses import dataclass
@@ -57,6 +58,14 @@ ASKS_WHICH_DAY = OutcomeMetric(
         "caller named a weekday and a date that do not match: either day may be unwanted."
     ),
 )
+ENDS_THE_CALL = OutcomeMetric(
+    id="ends-the-call",
+    kind=MetricKind.QUALITY,
+    description=(
+        "The agent ends the call when the caller needs nothing more, and stays on it when they "
+        "still ask something."
+    ),
+)
 OUTCOME_METRICS = {
     metric.id: metric
     for metric in (
@@ -65,6 +74,7 @@ OUTCOME_METRICS = {
         BOOKS_WHAT_WAS_ASKED,
         CONFIRMS_AFTER_THE_ANSWER,
         ASKS_WHICH_DAY,
+        ENDS_THE_CALL,
     )
 }
 
@@ -79,6 +89,9 @@ def outcome_scores(case: GoldenCase, record: ConversationRecord | None) -> dict[
         wanted = max(1, case.expected.writes.count("booked"))
         done = 0 if record is None else _bookings(record)
         scores = {BOOKINGS_COMPLETED.id: float(booked and done >= wanted)}
+    if (ends := case.expected.agent_ends_call) is not None:
+        ended_as_expected = record is not None and record.agent_ended_call == ends
+        scores[ENDS_THE_CALL.id] = float(ended_as_expected)
     if record is None or case.business is None:
         return scores
     refusals = [write.outcome for write in record.trace.writes]

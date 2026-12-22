@@ -188,20 +188,21 @@ class ConversationContent(BaseModel):
     """What the code says when the business does not open that day; takes `{day}`."""
     no_free_starts: str
     """What the code says when that day has no free start left; takes `{day}`."""
-    slot_taken: str
-    """What the code says when the time was taken before the caller's confirmation."""
-    day_not_said: str
-    """What the code says when the model asked for a day the caller never said."""
+    slot_taken: str  # The time was taken before the caller's confirmation.
+    day_not_said: str  # The model asked for a day the caller never said.
     changing: str
     """What the code says when the caller changes or hesitates at the read-back: nothing held."""
     backend_unavailable: str
     """What the code says when the scheduling backend does not answer: nothing was booked."""
     offer_way_out: str
     """What the code says after three stalls in a row: try again or reach the business."""
-    model_silent: str
-    """What the code says when the model said nothing."""
+    another_appointment: str  # A caller already booked wants another appointment.
+    model_silent: str  # What the code says when the model said nothing.
+    # The goodbyes take `{business_name}`: after a booking whose caller needs nothing else, then
+    # after the way out or when the caller says nothing.
+    goodbye_agreed: str
     goodbye: str
-    """The last line of a call the caller chose to end after the way out."""
+    last_goodbye: str  # Ends a call whose caller spoke over a goodbye.
     booking_briefing: BookingBriefing
     spoken_moments: SpokenMoments
     booking_flow: BookingFlowTexts
@@ -232,10 +233,13 @@ class _Phrases(BaseModel):
     slot_taken: str
     day_not_said: str
     changing: str
+    another_appointment: str
     backend_unavailable: str
     offer_way_out: str
     model_silent: str
+    goodbye_agreed: str
     goodbye: str
+    last_goodbye: str
     booking_briefing: BookingBriefing
     spoken_moments: SpokenMoments
 
@@ -278,10 +282,13 @@ def load_conversation_content(locale: str = DEFAULT_LOCALE) -> ConversationConte
         slot_taken=phrases.slot_taken,
         day_not_said=phrases.day_not_said,
         changing=phrases.changing,
+        another_appointment=phrases.another_appointment,
         backend_unavailable=phrases.backend_unavailable,
         offer_way_out=phrases.offer_way_out,
         model_silent=phrases.model_silent,
+        goodbye_agreed=phrases.goodbye_agreed,
         goodbye=phrases.goodbye,
+        last_goodbye=phrases.last_goodbye,
         booking_briefing=phrases.booking_briefing,
         spoken_moments=phrases.spoken_moments,
         booking_flow=booking_flow,

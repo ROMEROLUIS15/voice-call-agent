@@ -37,6 +37,7 @@ class ErrorCode(StrEnum):
     # Call entries and their external APIs.
     CALL_ADMISSION_FAILED = "CALL_ADMISSION_FAILED"
     GRAPH_API_REJECT_FAILED = "GRAPH_API_REJECT_FAILED"
+    GRAPH_API_TERMINATE_FAILED = "GRAPH_API_TERMINATE_FAILED"
     TWILIO_HANGUP_FAILED = "TWILIO_HANGUP_FAILED"
     UNHANDLED_REQUEST_ERROR = "UNHANDLED_REQUEST_ERROR"
     TRACE_EXPORT_FAILED = "TRACE_EXPORT_FAILED"
@@ -58,6 +59,8 @@ class ErrorCode(StrEnum):
     DAY_NOT_SAID = "DAY_NOT_SAID"
     WRITE_PROPOSAL_REFUSED = "WRITE_PROPOSAL_REFUSED"
     WRITE_CONFIRMATION_REFUSED = "WRITE_CONFIRMATION_REFUSED"
+    # The end of a call.
+    CALL_ENDED_BY_SILENCE = "CALL_ENDED_BY_SILENCE"
     # Capacity.
     CALL_REJECTED_NO_SLOT = "CALL_REJECTED_NO_SLOT"
     # Browser practice entry (development only).
@@ -122,6 +125,7 @@ ERROR_CATALOG: dict[ErrorCode, ErrorSpec] = {
         _failure(ErrorCode.CALLS_CUT_AT_SHUTDOWN, _W, "shutdown grace exceeded; calls cut"),
         _failure(ErrorCode.CALL_ADMISSION_FAILED, _E, "could not admit the WhatsApp call"),
         _failure(ErrorCode.GRAPH_API_REJECT_FAILED, _W, "rejecting the WhatsApp call failed"),
+        _failure(ErrorCode.GRAPH_API_TERMINATE_FAILED, _W, "ending the WhatsApp call failed"),
         _failure(ErrorCode.TWILIO_HANGUP_FAILED, _W, "ending the call through Twilio failed"),
         _failure(ErrorCode.UNHANDLED_REQUEST_ERROR, _E, "unhandled error serving a request"),
         _failure(ErrorCode.TRACE_EXPORT_FAILED, _W, "a call trace could not be exported"),
@@ -152,6 +156,7 @@ ERROR_CATALOG: dict[ErrorCode, ErrorSpec] = {
             security_event=True,
             warning=True,
         ),
+        _outcome(ErrorCode.CALL_ENDED_BY_SILENCE, "nobody spoke; the agent ended the call"),
         _outcome(ErrorCode.CALL_REJECTED_NO_SLOT, "no call slot free; call rejected", warning=True),
         _outcome(
             ErrorCode.PRACTICE_CALL_NOT_CONNECTED,

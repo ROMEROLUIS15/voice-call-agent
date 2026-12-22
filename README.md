@@ -39,10 +39,10 @@ they just heard.
 | Area | State |
 |---|---|
 | Booking by voice | Works against the in-memory practice schedule and against a local Cronix through its signed API |
-| Phone line (Twilio) | Built and tested; waiting for a Venezuelan number to take real calls |
-| WhatsApp | Built and tested; **paused** until Meta enables *Calling* on the number (it requires a messaging limit of at least 2,000 daily recipients) |
+| Phone line (Twilio) | Built and tested; not offered to Venezuelan callers, who would pay an international call (manifest §10) |
+| WhatsApp | Built and tested; the target entry. **Paused** until Meta's business verification raises the number's messaging limit to the 2,000 daily recipients *Calling* requires; voice work waits for it |
 | Browser practice entry | Development only: talk to the agent from this machine's microphone |
-| Latency | Above the 1.0 s p50 target on practice calls (turn p50 1.92 s, p90 5.84 s, four calls on 2026-11-19); being lowered step by step |
+| Latency | Above the 1.0 s p50 target on practice calls (turn p50 2.06 s, p90 3.13 s, five calls since 2026-11-20 with the stall fallback; p90 was 5.84 s before it); being lowered step by step |
 
 The current phase, what works and the next step are kept in
 [manifest §12](docs/specs/call-module/manifest.md#12-status); the ordered plan is in
@@ -119,6 +119,19 @@ sequenceDiagram
    reach the business directly, and ends the call, with its goodbye, only if the caller chooses.
    A model response that says nothing is answered by the code ("Perdón, no alcancé a responder.
    ¿Lo repetimos?").
+6. **End.** After a booking the agent asks whether anything else is needed: a question is
+   answered and the call goes on; when the caller needs nothing else, the model calls
+   `end_call`, the code says the goodbye with the business's name and the call ends once it was
+   heard. A caller who speaks over the goodbye is listened to instead; ending again gets only
+   "Hasta luego.". A voice the service's own detector hears over it, with no turn from the
+   speech-to-text, keeps the call open too without cutting the line; if still nothing is
+   transcribed, the next goodbye is the short one and ends the call. A caller who says nothing
+   for 3 seconds after a booking gets the goodbye and the call ends
+   (`booking_flow/farewell.py`). Elsewhere, a call in which nobody speaks for 20 seconds is
+   ended, on every entry, as a safety net (Pipecat's idle timeout, `CALL_ENDED_BY_SILENCE`;
+   `speech_pipeline/call_ending.py`). Closing each speech connection waits at most 0.5 s for the
+   provider, so a stalled one does not hold the hang-up. On WhatsApp, a call the caller did not
+   end is also terminated through the Graph API.
 
 ## Architecture
 
@@ -302,7 +315,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   │   ├── calls_webhook_filter.py    #     handles only the `calls` field
 │   │   │   ├── call_event_freshness.py    #     replay protection for call events
 │   │   │   ├── call_admission.py          #     admits a call against this instance's call slots
-│   │   │   └── call_acceptance.py         #     accept or reject through the Graph API, WebRTC negotiation
+│   │   │   └── call_acceptance.py         #     accept, reject or terminate through the Graph API, WebRTC
 │   │   └── browser_webrtc/                #   development practice entry (ADR 0015)
 │   │       ├── practice_routes.py         #     the practice page, its script, the lines it dials, the offer
 │   │       ├── peer_connection.py         #     the browser's WebRTC peer
@@ -319,8 +332,10 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── language_lock.py               #   locks the call's language on the caller's first turn
 │   │   ├── conversation_runner.py         #   one call from greeting to hang-up, with its trace
 │   │   ├── call_plan.py                   #   what a call says and can do: prompt, greeting, booking flow
+│   │   ├── call_ending.py                 #   silence limit, unanswered goodbye, caller's hang-up
 │   │   ├── audio_format.py                #   the audio format each transport fixes
-│   │   ├── read_back_hearing.py           #   whether the caller heard the last read-back whole
+│   │   ├── line_hearing.py                #   whether a line of the code was heard whole
+│   │   ├── goodbye_hearing.py             #   for a goodbye, a voice without a turn counts too; capped
 │   │   └── spoken_text.py                 #   strips marks that have no sound before the voice
 │   ├── booking_flow/                      # the booking conversation as a Pipecat Flows graph (ADR 0019)
 │   │   ├── booking_graph.py               #   the nodes, built per call from its business
@@ -337,7 +352,8 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── back_to_back.py                #   the start of a second service next to the first
 │   │   ├── spoken_lines.py                #   the lines the code says on entering a node
 │   │   ├── stall_count.py                 #   turns in a row that do not move the call forward
-│   │   └── way_out.py                     #   after three stalls: try again or reach the business
+│   │   ├── way_out.py                     #   `end_call`; after three stalls, try again or stop
+│   │   └── farewell.py                    #   the goodbyes and the wait for an answer
 │   ├── write_guards/                      # every write validated by the code before it reaches the backend
 │   │   └── booking_guard.py               #   a proposal booked only after the caller's answer (ADR 0011)
 │   ├── scheduling_backend/                # the port to the system of record for appointments
@@ -381,6 +397,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── call_trace_recorder.py         #   builds the trace from the pipeline's observers
 │   │   ├── call_trace_store.py            #   where finished traces go
 │   │   ├── pipeline_observers.py          #   observers that feed the trace
+│   │   ├── token_counter.py               #   standalone text estimates for development
 │   │   ├── latency_tracking.py            #   a call's latency from Pipecat's observer
 │   │   ├── turn_latency.py                #   a turn split into the latency budget's segments
 │   │   ├── latency_budget_report.py       #   p50/p95 per channel and segment against the budget
@@ -425,6 +442,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── scripted_speech.py             #     speech services that stand in for the providers
 │   │   ├── scripted_settings.py           #     their Pipecat settings
 │   │   ├── loopback_transport.py          #     a transport with no network
+│   │   ├── recording_sinks.py             #     keeps the case's call trace and transcript
 │   │   ├── schedule_conditions.py         #     the backend state each case runs against
 │   │   └── call_transcript.py             #     the call's lines in order
 │   └── text_to_speech_comparison/         #   voice comparison with phone-quality samples
@@ -479,6 +497,10 @@ fixed (constitution §16).
 | **Alerts** | Production monitors | [`docs/observability/alerts.md`](docs/observability/alerts.md) |
 | **Transcripts and debug log** | What was said and what the model received, with the prompt the call ended with (in the caller's language once locked) (development only) | `CONVERSATION_TRANSCRIPTS_DIR`, `LOG_FILE_PATH` |
 
+If the scheduling backend fails to resolve the business at the start of a browser practice call,
+the completed call trace includes the same error code as the initial report. The call still
+continues without a business and cannot book.
+
 Personal data is redacted from traces and logs. Credentials never reach a log: every record's
 `Authorization` header value is redacted before any sink, and the `websockets` library, which
 logs request headers at `DEBUG`, is kept at `INFO` even in the development log file. Keep
@@ -490,6 +512,18 @@ p50/p95 latency per channel against the budget of manifest §6:
 uv run python -m voice_call_agent.observability.latency_budget_report var/call_traces.jsonl
 ```
 
+To estimate the tokens in a piece of text before sending it to a model, use the development
+helper with synthetic text:
+
+```bash
+uv run --group dev python -c 'from voice_call_agent.observability.token_counter import count_tokens; print(count_tokens("Hola", "gpt-4o"))'
+```
+
+This counts plain text, not message framing or tools. It returns `None` when it cannot load a
+tokenizer for that model; it does not substitute a tokenizer. The first lookup may download
+tokenizer data synchronously, so keep the helper out of the call path. Call usage still comes
+from the model provider through Pipecat.
+
 ## Evals
 
 One golden dataset ([`evals/golden_dataset/`](evals/golden_dataset/)), measured at two levels
@@ -497,8 +531,8 @@ One golden dataset ([`evals/golden_dataset/`](evals/golden_dataset/)), measured 
 
 | Level | What it runs | Cost | When |
 |---|---|---|---|
-| **Reference conversations** | The active conversation-level golden cases (14) through the real pipeline, language lock and flow, with a scripted model and scripted speech over a loopback transport; checks what each call wrote and the language it was locked to | Free, no provider is called | Every change, in CI |
-| **Model evals** | The real model on the active model-level cases (38), three repetitions, scored by a judge model that reads the prompt and every tool result, against the stored baseline | About 0.85 USD per run with a judge request per criterion (measured 2026-11-20: 0.73 to 0.85 USD, the judge about two thirds); with the judge sending each conversation once with all its criteria (99 requests instead of 195), about 0.60 USD per run (measured 2026-11-21: 0.61 USD for 38 cases, the model under test about 0.33 of it) | When the behaviour fingerprint changes |
+| **Reference conversations** | The active conversation-level golden cases (15) through the real pipeline, language lock and flow, with a scripted model and scripted speech over a loopback transport; checks what each call wrote and the language it was locked to | Free, no provider is called | Every change, in CI |
+| **Model evals** | The real model on the active model-level cases (40), three repetitions, scored by a judge model that reads the prompt and every tool result, against the stored baseline | About 0.85 USD per run with a judge request per criterion (measured 2026-11-20: 0.73 to 0.85 USD, the judge about two thirds); with the judge sending each conversation once with all its criteria (99 requests instead of 195), about 0.60 USD per run (measured 2026-11-21: 0.61 USD for 38 cases, the model under test about 0.33 of it) | When the behaviour fingerprint changes |
 
 ```bash
 uv run pytest tests/evals tests/snapshots                         # reference conversations, snapshots
@@ -523,7 +557,7 @@ uv run --env-file .env --group evals python -m evals.model_evals  # real model +
   the first baseline (ADR 0013).
 - **Selected cases while building.** `--only <case-id-or-tag>` (repeatable) runs only those
   active model-level cases, to check a change cheaply before the full run: `--only
-  several-services` runs 4 of the 38 cases, about 0.06 USD instead of 0.60. It compares that
+  several-services` runs 4 of the 40 cases, about 0.06 USD instead of 0.60. It compares that
   subset with the baseline of every case, its report says so, and it never stores a baseline:
   the full run measures the baseline once, when the change is done.
 - **One judge request per conversation.** The judge scores every criterion a case lists in one

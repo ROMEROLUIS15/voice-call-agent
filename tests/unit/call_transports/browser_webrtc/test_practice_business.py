@@ -61,6 +61,11 @@ async def test_without_a_resolved_business_the_call_goes_on_without_one(
     outcome: CallStartResolution | SchedulingBackendError, codes: list[str]
 ) -> None:
     with reported_error_codes() as reported:
-        session = await _endpoints(_Resolver(outcome))._with_business(build_browser_session("p-1"))
+        session, startup_error = await _endpoints(_Resolver(outcome))._with_business(
+            build_browser_session("p-1")
+        )
     assert session.business_id is None
     assert reported == codes
+    assert (startup_error.value if startup_error is not None else None) == (
+        codes[0] if codes else None
+    )

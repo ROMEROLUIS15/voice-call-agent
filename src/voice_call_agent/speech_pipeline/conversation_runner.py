@@ -7,6 +7,7 @@ transport already built by `call_transports/`, the `CallSession` and that transp
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime
+from functools import partial
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
@@ -18,6 +19,7 @@ from pipecat.services.llm_service import LLMService
 from pipecat.transports.base_transport import BaseTransport
 from pipecat.workers.runner import WorkerRunner
 
+from voice_call_agent.booking_flow.farewell import ANSWER_WAIT_SECS
 from voice_call_agent.call_session.session import CallSession
 from voice_call_agent.conversation_content.content_loader import (
     DEFAULT_LOCALE,
@@ -33,7 +35,7 @@ from voice_call_agent.observability.conversation_transcript import (
 )
 from voice_call_agent.observability.cost_estimation import PriceTable
 from voice_call_agent.observability.error_reporting import errors_recorded_by, report_error
-from voice_call_agent.observability.error_taxonomy import ErrorCode
+from voice_call_agent.observability.error_taxonomy import ERROR_CATALOG, ErrorCode
 from voice_call_agent.observability.upstream_attribution import upstreams_recorded_by
 from voice_call_agent.scheduling_backend.scheduling_errors import (
     SchedulingBackendError,
@@ -42,6 +44,12 @@ from voice_call_agent.scheduling_backend.scheduling_errors import (
 from voice_call_agent.scheduling_backend.scheduling_models import CallOutcome
 from voice_call_agent.scheduling_backend.scheduling_port import SchedulingBackend
 from voice_call_agent.speech_pipeline.audio_format import AudioFormat
+from voice_call_agent.speech_pipeline.call_ending import (
+    SILENCE_LIMIT_SECS,
+    report_silence_limit,
+    say_goodbye_when_unanswered,
+    start_on_connect_and_stop_on_hang_up,
+)
 from voice_call_agent.speech_pipeline.call_plan import CallPlan, plan_call
 from voice_call_agent.speech_pipeline.language_lock import (
     LanguageLock,
@@ -59,7 +67,12 @@ class ConversationRunner(Protocol):
     """What a call transport invokes to hold a conversation."""
 
     async def run(
-        self, transport: BaseTransport, session: CallSession, audio_format: AudioFormat
+        self,
+        transport: BaseTransport,
+        session: CallSession,
+        audio_format: AudioFormat,
+        *,
+        startup_error: ErrorCode | None = None,
     ) -> None: ...
 
 
@@ -78,6 +91,8 @@ class PipecatConversationRunner:
         scheduling_backend: SchedulingBackend | None = None,
         transcript_sink: ConversationTranscriptSink | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        silence_limit_secs: float = SILENCE_LIMIT_SECS,
+        answer_wait_secs: float = ANSWER_WAIT_SECS,
     ) -> None:
         """`contents` holds each loaded locale's content: a call starts in `default_locale` and,
         with more than one, locks the caller's language on their first turn of two words or more.
@@ -91,15 +106,25 @@ class PipecatConversationRunner:
         self._backend = scheduling_backend
         self._transcript_sink = transcript_sink
         self._clock = clock
+        self.silence_limit_secs = silence_limit_secs
+        self._answer_wait_secs = answer_wait_secs
 
     async def run(
-        self, transport: BaseTransport, session: CallSession, audio_format: AudioFormat
+        self,
+        transport: BaseTransport,
+        session: CallSession,
+        audio_format: AudioFormat,
+        *,
+        startup_error: ErrorCode | None = None,
     ) -> None:
-        """Run until the caller hangs up (or the call is cancelled), then publish its trace."""
+        """Run until the call ends (hang-up, goodbye, silence, cancel), then publish its trace."""
         context = session.trace_context()
         call_logger = bind_call_logger(context)
         log_call_started(call_logger, session.caller_phone, session.identity_verified)
         recorder = CallTraceRecorder(context, self._services, self._prices)
+        if startup_error is not None:
+            # The transport already reported it, before the call had a recorder.
+            recorder.record_error(ERROR_CATALOG[startup_error])
         last_prompt = _LastSystemPrompt(
             plan_call(
                 session,
@@ -108,6 +133,7 @@ class PipecatConversationRunner:
                 backend=self._backend,
                 recorder=recorder,
                 today_in=self._today_in,
+                answer_wait_secs=self._answer_wait_secs,
             )
         )
         plan = last_prompt.plan
@@ -152,11 +178,13 @@ class PipecatConversationRunner:
                 enable_usage_metrics=True,
             ),
             observers=[*recorder.observers, *plan.observers],
+            idle_timeout_secs=self.silence_limit_secs,
         )
         # Signals belong to the HTTP server, which drains calls before stopping.
         runner = WorkerRunner(handle_sigint=False, handle_sigterm=False)
         start = _conversation_start(plan, assembled, worker, transport, recorder)
-        _start_on_connect_and_stop_on_hang_up(transport, runner, start)
+        report_silence_limit(worker)
+        start_on_connect_and_stop_on_hang_up(transport, runner, start)
         await runner.add_workers(worker)
         await runner.run()
 
@@ -249,6 +277,8 @@ def _conversation_start(
         transport=transport,
     )
     graph = plan.booking_flow
+    unanswered = partial(graph.unanswered, flows)
+    say_goodbye_when_unanswered(assembled.context_aggregator.user(), unanswered)
     initial_node = graph.initial_node()
 
     async def model_replied(said_something: bool) -> None:
@@ -261,16 +291,3 @@ def _conversation_start(
         await flows.initialize(initial_node)
 
     return start_flow
-
-
-def _start_on_connect_and_stop_on_hang_up(
-    transport: BaseTransport, runner: WorkerRunner, start: Callable[[], Awaitable[None]]
-) -> None:
-    async def on_connect(_transport: BaseTransport, _client: object) -> None:
-        await start()
-
-    async def stop(_transport: BaseTransport, _client: object) -> None:
-        await runner.cancel()
-
-    transport.add_event_handler("on_client_connected", on_connect)
-    transport.add_event_handler("on_client_disconnected", stop)

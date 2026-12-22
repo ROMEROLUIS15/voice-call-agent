@@ -3,8 +3,10 @@
 import asyncio
 from dataclasses import replace
 from typing import cast
+from unittest.mock import AsyncMock
 
 import pytest
+from fastapi import Request
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.frames.frames import TranscriptionFrame
 from pipecat.processors.filters.identity_filter import IdentityFilter
@@ -17,11 +19,18 @@ from pipecat.transcriptions.language import Language
 
 from evals.conversation_harness.loopback_transport import LoopbackTransport
 from evals.conversation_harness.scripted_speech import ScriptedSpeechToText
-from tests.browser_peer import reported_error_codes
+from tests.browser_peer import reported_error_codes, reported_error_fields
 from tests.call_trace_factory import SERVICES
 from tests.practice_catalogs import barbershop_phone_call, schedule
-from voice_call_agent.call_session.business_resolution import BusinessResolved
+from tests.sentry_capture import CapturingTransport
+from voice_call_agent.call_session.business_resolution import BusinessChoiceNeeded, BusinessResolved
 from voice_call_agent.call_session.session_builders import build_twilio_session
+from voice_call_agent.call_supervision.call_supervisor import CallSupervisor
+from voice_call_agent.call_transports.browser_webrtc import practice_routes
+from voice_call_agent.call_transports.browser_webrtc.peer_connection import (
+    BrowserAnswer,
+    BrowserOffer,
+)
 from voice_call_agent.conversation_content.content_loader import (
     ConversationContent,
     load_conversation_content,
@@ -29,7 +38,10 @@ from voice_call_agent.conversation_content.content_loader import (
 from voice_call_agent.observability.call_trace import CallTrace
 from voice_call_agent.observability.conversation_transcript import ConversationTranscript
 from voice_call_agent.observability.cost_estimation import load_price_table
+from voice_call_agent.observability.error_taxonomy import ErrorCode, ErrorKind
 from voice_call_agent.scheduling_backend.scheduling_errors import (
+    SchedulingBackendError,
+    SchedulingBackendRejectedRequestError,
     SchedulingBackendUnavailableError,
 )
 from voice_call_agent.scheduling_backend.scheduling_models import CallOutcome
@@ -93,7 +105,86 @@ async def test_conversation_ends_on_hang_up_and_publishes_its_trace() -> None:
     assert trace.services.prompt_version == SERVICES.prompt_version
     assert trace.services.llm_model == SERVICES.llm_model
     assert not trace.real_failure
+    assert trace.errors == []
     assert trace.cost.price_table_version == load_price_table().version
+
+
+@pytest.mark.parametrize(
+    ("failure", "code"),
+    [
+        (SchedulingBackendUnavailableError, ErrorCode.SCHEDULING_BACKEND_UNAVAILABLE),
+        (SchedulingBackendRejectedRequestError, ErrorCode.SCHEDULING_BACKEND_REJECTED),
+        (None, None),
+    ],
+    ids=["unavailable", "rejected", "unresolved"],
+)
+async def test_practice_offer_keeps_its_business_lookup_error_in_the_call_trace(
+    monkeypatch: pytest.MonkeyPatch,
+    sentry_capture: CapturingTransport,
+    failure: type[SchedulingBackendError] | None,
+    code: ErrorCode | None,
+) -> None:
+    sink, transport = RecordingTraceSink(), LoopbackTransport()
+    runner = PipecatConversationRunner(
+        factories=_pass_through_factories(),
+        contents={"es": load_conversation_content()},
+        services=SERVICES,
+        prices=load_price_table(),
+        trace_sinks=[sink],
+    )
+    # The route and trace publication are real; audio processing is outside this test.
+    converse = AsyncMock()
+    monkeypatch.setattr(runner, "_converse", converse)
+    resolver = schedule()
+    resolve = AsyncMock(side_effect=failure, return_value=BusinessChoiceNeeded())
+    monkeypatch.setattr(resolver, "resolve_call_business", resolve)
+    peer = object()
+    answer = BrowserAnswer(sdp="answer", type="answer")
+    monkeypatch.setattr(practice_routes, "answer_offer", AsyncMock(return_value=(peer, answer)))
+    monkeypatch.setattr(practice_routes, "wait_until_connected", AsyncMock(return_value=True))
+    close = AsyncMock()
+    monkeypatch.setattr(practice_routes, "close_peer", close)
+    monkeypatch.setattr(practice_routes, "build_webrtc_transport", lambda _: transport)
+    supervisor = CallSupervisor(1)
+    endpoints = practice_routes.BrowserPracticeEndpoints(
+        supervisor,
+        runner,
+        resolver,
+        practice_lines=(),
+        page="",
+        script="",
+        connect_timeout_seconds=1,
+    )
+    with reported_error_fields() as errors:
+        response = await endpoints.receive_offer(
+            BrowserOffer(sdp="offer", type="offer"),
+            Request({"type": "http", "client": ("127.0.0.1", 0)}),
+        )
+        assert response.status_code == 200
+        await supervisor.drain(grace_seconds=10)
+
+    [trace] = sink.records
+    assert trace.channel_label == "browser"
+    assert trace.business_id is None
+    assert trace.outcome is CallOutcome.ABANDONED
+    assert trace.writes == []
+    assert [(error.code, error.kind, error.count) for error in trace.errors] == (
+        [(code, ErrorKind.REAL_FAILURE, 1)] if code else []
+    )
+    assert trace.real_failure == (code is not None)
+    assert [(error["error_code"], error["call_id"]) for error in errors] == (
+        [(code.value, trace.call_id)] if code else []
+    )
+    assert [event["tags"]["error_code"] for event in sentry_capture.items("event")] == (
+        [code.value] if code else []
+    )
+    metrics = [item for batch in sentry_capture.items("trace_metric") for item in batch["items"]]
+    error_metrics = [item for item in metrics if item["name"] == "voice.error"]
+    assert [item["value"] for item in error_metrics] == ([1] if code else [])
+    assert all("call_id" not in item["attributes"] for item in error_metrics)
+    resolve.assert_awaited_once()
+    converse.assert_awaited_once()
+    close.assert_awaited_once_with(peer)
 
 
 async def test_a_failure_closing_the_backend_call_is_reported() -> None:

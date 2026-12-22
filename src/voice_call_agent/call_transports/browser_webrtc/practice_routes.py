@@ -145,14 +145,16 @@ class BrowserPracticeEndpoints:
             if not await wait_until_connected(connection, self._connect_timeout_seconds):
                 report_error(ErrorCode.PRACTICE_CALL_NOT_CONNECTED, call_id=session.call_id)
                 return
-            session = await self._with_business(session)
+            session, startup_error = await self._with_business(session)
             transport = build_webrtc_transport(connection)
-            await self._conversation_runner.run(transport, session, WEBRTC_AUDIO_FORMAT)
+            await self._conversation_runner.run(
+                transport, session, WEBRTC_AUDIO_FORMAT, startup_error=startup_error
+            )
         finally:
             await close_peer(connection)
 
-    async def _with_business(self, session: CallSession) -> CallSession:
-        """The session with the business the backend resolves for it, when there is a backend.
+    async def _with_business(self, session: CallSession) -> tuple[CallSession, ErrorCode | None]:
+        """The session with the resolved business, and any reported error for its call trace.
 
         The backend decides from the practice line the page dialed, as it does from a phone-line
         call's dialed number; without one, the practice schedule picks its default business.
@@ -160,7 +162,7 @@ class BrowserPracticeEndpoints:
         (constitution §3).
         """
         if self._business_resolver is None:
-            return session
+            return session, None
         try:
             resolution = await self._business_resolver.resolve_call_business(session)
         except SchedulingBackendError as error:
@@ -170,10 +172,10 @@ class BrowserPracticeEndpoints:
                 else ErrorCode.SCHEDULING_BACKEND_REJECTED
             )
             report_error(code, error=error, call_id=session.call_id)
-            return session
+            return session, code
         if isinstance(resolution, BusinessResolved):
-            return session.resolve_business(resolution.business_id, resolution.context)
-        return session
+            return session.resolve_business(resolution.business_id, resolution.context), None
+        return session, None
 
 
 def _is_loopback(host: str | None) -> bool:
