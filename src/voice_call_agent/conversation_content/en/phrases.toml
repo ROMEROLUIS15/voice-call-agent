@@ -39,6 +39,8 @@ day_not_said = "What day would the appointment be for?"
 # When the caller hesitates or says no to the read-back: nothing is held or booked, and the code
 # says so instead of the model.
 changing = "All right, the appointment is not booked yet. What should we change, or shall we leave it for another time?"
+# When a caller already booked wants another appointment.
+another_appointment = "Of course, what other appointment shall we book?"
 # After three turns in a row that did not move the call forward: try again, or reach the business
 # directly; the call ends only after a goodbye.
 offer_way_out = "It seems I am not managing to book the appointment by phone. We can try once more, or you can also contact the business directly. What would you like to do?"

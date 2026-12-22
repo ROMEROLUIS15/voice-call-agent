@@ -198,6 +198,24 @@ async def test_a_change_of_mind_goes_back_to_the_request_with_nothing_pending() 
     assert (await steps.confirm_booking({})).next_step is Step.REQUEST
 
 
+async def test_another_appointment_after_a_booking_never_says_it_was_not_booked() -> None:
+    call = await guarded_call()
+    steps = _steps(call)
+    await steps.check_availability({**HAIRCUT, "start": "11:00"})
+    await steps.propose_booking({"client_name": "Ana Ejemplo"})
+    call.caller_speaks()
+    assert (await steps.confirm_booking({})).next_step is Step.BOOKED
+    another = await steps.change_request({})
+    assert another.next_step is Step.REQUEST
+    assert another.said == "Claro, ¿qué otra cita agendamos?"
+    # A second proposal the caller declines is not booked, and the code still says so.
+    await steps.check_availability({**HAIRCUT, "start": "15:00"})
+    await steps.propose_booking({"client_name": "Ana Ejemplo"})
+    assert steps.proposal is not None
+    declined = await steps.change_request({})
+    assert declined.said is not None and "todavía no quedó agendada" in declined.said
+
+
 THURSDAY = TUESDAY + timedelta(days=2)
 
 

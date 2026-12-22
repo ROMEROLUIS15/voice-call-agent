@@ -151,8 +151,10 @@ class BookingSteps:
     async def change_request(self, _arguments: Mapping[str, Any]) -> StepOutcome:
         """The caller wants something else: back to the request, nothing chosen or proposed is
         kept; the services waiting for this one still wait."""
+        another = self.booked is not None and self.proposal is None  # The booking stands.
+        said = self.content.another_appointment if another else self.content.changing
         self.slot, self.choice, self.proposal = None, None, None
-        return StepOutcome({"status": "changing"}, Step.REQUEST, self.content.changing)
+        return StepOutcome({"status": "changing"}, Step.REQUEST, said)
 
     async def _check_availability(self, call: CheckAvailabilityArguments) -> StepOutcome:
         service = self._catalog.get(call.service_id)

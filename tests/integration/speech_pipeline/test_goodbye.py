@@ -25,7 +25,7 @@ _ANOTHER = "Quiero otra cita."
 _AGREED = "Perfecto, gracias por llamar a {business}. Hasta luego."
 _UNANSWERED = "Gracias por llamar a {business}. Hasta luego."
 _LAST = "Hasta luego."
-_CHANGING = "¿Qué cambiamos, o la dejamos para otra ocasión?"
+_WHICH_OTHER = "Claro, ¿qué otra cita agendamos?"
 _NOBODY_ANSWERED = "nobody answered"
 
 
@@ -131,10 +131,10 @@ async def test_asking_for_another_appointment_stops_the_short_wait(
     async with a_booking_call(answer_wait_secs=_WAIT_S, model=_AsksForAnother) as call:
         await call.book()
         await call.says(_ANOTHER)
-        await call.line_said(_CHANGING)
+        await call.line_said(_WHICH_OTHER)
         await asyncio.sleep(_WAIT_S * 2)  # Before a booking there is no short timer.
         assert not call.task.done()
-        assert call.last_line.endswith(_CHANGING)
+        assert call.last_line.endswith(_WHICH_OTHER)
     assert not any("Hasta luego." in line for line in call.lines)
 
 

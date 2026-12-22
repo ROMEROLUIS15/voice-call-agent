@@ -40,6 +40,8 @@ day_not_said = "¿Para qué día sería la cita?"
 # When the caller hesitates or says no to the read-back: nothing is held or booked, and the code
 # says so instead of the model, which once said the time was held.
 changing = "Está bien, la cita todavía no quedó agendada. ¿Qué cambiamos, o la dejamos para otra ocasión?"
+# When a caller already booked wants another appointment.
+another_appointment = "Claro, ¿qué otra cita agendamos?"
 # After three turns in a row that did not move the call forward: try again, or reach the business
 # directly; the call ends only after a goodbye. Neither "tú" nor "usted".
 offer_way_out = "Parece que no estoy logrando agendar la cita por teléfono. Podemos intentarlo una vez más, o también se puede comunicar directamente con el negocio. ¿Qué hacemos?"
