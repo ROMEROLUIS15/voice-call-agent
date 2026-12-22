@@ -1,4 +1,4 @@
-"""The service's model goes to Venice when Together sends nothing in time."""
+"""The service's model goes to the fallback providers when Together sends nothing in time."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -14,6 +14,7 @@ from voice_call_agent.adapters.language_model_providers.openrouter_model import 
 )
 from voice_call_agent.settings.sections import LanguageModelProvider, LanguageModelSettings
 
+FALLBACKS = ["coreweave", "digitalocean"]
 ANSWER = ChatCompletionChunk.model_validate(
     {
         "id": "c",
@@ -38,7 +39,7 @@ class _Stream:
 
 
 class _Completions:
-    """Together stalls on every request; Venice answers at once."""
+    """Together stalls on every request; the fallbacks answer at once."""
 
     def __init__(self) -> None:
         self.providers: list[list[str]] = []
@@ -74,22 +75,22 @@ async def _ask(service: TimeBoundOpenRouterLLMService) -> list[ChatCompletionChu
     return [chunk async for chunk in stream]
 
 
-async def test_a_stalled_request_is_sent_again_to_venice_only() -> None:
+async def test_a_stalled_request_is_sent_again_to_the_fallbacks_only() -> None:
     service = _service()
     client = _Client()
     service._client = cast(Any, client)  # Any: a fake standing in for the SDK client.
     assert await _ask(service) == [ANSWER]
-    assert client.completions.providers == [["together", "venice"], ["venice"]]
+    assert client.completions.providers == [["together", *FALLBACKS], FALLBACKS]
 
 
-async def test_after_two_stalls_the_call_asks_venice_directly() -> None:
+async def test_after_two_stalls_the_call_asks_the_fallbacks_directly() -> None:
     service = _service()
     client = _Client()
     service._client = cast(Any, client)  # Any: a fake standing in for the SDK client.
     for _ in range(3):
         await _ask(service)
-    assert client.completions.providers[-1] == ["venice"]
-    assert client.completions.providers.count(["together", "venice"]) == 2
+    assert client.completions.providers[-1] == FALLBACKS
+    assert client.completions.providers.count(["together", *FALLBACKS]) == 2
 
 
 async def test_another_model_keeps_its_routing_without_a_deadline() -> None:

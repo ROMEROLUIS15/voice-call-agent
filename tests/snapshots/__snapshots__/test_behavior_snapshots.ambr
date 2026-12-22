@@ -576,7 +576,7 @@
     'max_tokens': 'NOT_GIVEN',
     'model': 'deepseek/deepseek-v4.1-flash',
     'presence_penalty': 'NOT_GIVEN',
-    'provider': "order=['together', 'venice'] allow_fallbacks=False require_parameters=True data_collection='deny' zdr=None enforce_distillable_text=None only=['together', 'venice'] ignore=None quantizations=None sort=None preferred_min_throughput=None preferred_max_latency=None max_price=None",
+    'provider': "order=['together', 'coreweave', 'digitalocean'] allow_fallbacks=False require_parameters=True data_collection='deny' zdr=None enforce_distillable_text=None only=['together', 'coreweave', 'digitalocean'] ignore=None quantizations=None sort=None preferred_min_throughput=None preferred_max_latency=None max_price=None",
     'request_timeout_seconds': '10.0',
     'seed': 'NOT_GIVEN',
     'temperature': 'NOT_GIVEN',

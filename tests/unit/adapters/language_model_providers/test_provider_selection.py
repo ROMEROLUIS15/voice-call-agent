@@ -83,20 +83,20 @@ def test_selection_resolves_the_default_model_for_traces() -> None:
     assert select_language_model(_settings(LanguageModelProvider.GROQ, "custom")).model == "custom"
 
 
-TOGETHER_THEN_VENICE = OpenRouterLLMService.ProviderPreferences(
-    order=["together", "venice"],
-    only=["together", "venice"],
+DEFAULT_ROUTE = OpenRouterLLMService.ProviderPreferences(
+    order=["together", "coreweave", "digitalocean"],
+    only=["together", "coreweave", "digitalocean"],
     allow_fallbacks=False,
     require_parameters=True,
     data_collection="deny",
 )
 
 
-def test_openrouter_sends_the_model_to_together_then_venice_with_low_effort() -> None:
+def test_openrouter_sends_the_model_to_together_then_its_fallbacks_with_low_effort() -> None:
     choice = select_language_model(_settings(LanguageModelProvider.OPENROUTER))
     assert (choice.provider, choice.model) == ("openrouter", "deepseek/deepseek-v4.1-flash")
     settings = cast(OpenRouterLLMSettings, choice.create("p")._settings)
-    assert settings.provider == TOGETHER_THEN_VENICE
+    assert settings.provider == DEFAULT_ROUTE
     assert settings.extra == {"extra_body": {"reasoning": {"effort": "low"}}}
 
 

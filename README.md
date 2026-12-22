@@ -182,7 +182,7 @@ The full architecture, invariants (INV-1 to INV-8) and latency budget are in the
 | Service | Used for | Configured with | Needed for |
 |---|---|---|---|
 | **Deepgram** | Flux speech-to-text (`flux-general-multi`) and Aura-2 text-to-speech (`aura-2-selena-es`, `aura-2-helena-en` for a call in English) | `DEEPGRAM_API_KEY`, `STT_*`, `TTS_VOICE`, `TTS_VOICE_EN` | Every call |
-| **OpenRouter** | The language model `deepseek/deepseek-v4.1-flash`, routed to Together and, when Together fails or sends nothing within `LLM_STALL_TIMEOUT_SECONDS`, to Venice (ADR 0020); also the judge of the model evals | `LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY` | Every call (default provider) |
+| **OpenRouter** | The language model `deepseek/deepseek-v4.1-flash`, routed to Together and, when Together fails or sends nothing within `LLM_STALL_TIMEOUT_SECONDS`, to CoreWeave and then DigitalOcean (ADR 0020); also the judge of the model evals | `LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY` | Every call (default provider) |
 | Groq, Google, OpenAI | Alternative language model providers, used to measure candidates | `LLM_PROVIDER`, `LLM_MODEL` and the provider's key | Optional |
 | **Cronix** | Scheduling backend: business resolution, availability, booking, end of call ([contract](docs/specs/cronix-phone-api-contract.md)) | `SCHEDULING_BACKEND=api`, `SCHEDULING_API_URL`, `SCHEDULING_API_SIGNING_SECRET`, `SCHEDULING_API_REGION` | Real bookings |
 | **Twilio** | Phone-line entry (Media Streams) | `PUBLIC_BASE_URL`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Phone calls |
@@ -373,7 +373,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   │   └── service_factories.py       #     Flux speech-to-text and Aura-2 text-to-speech
 │   │   └── language_model_providers/      #   the language model per provider
 │   │       ├── provider_selection.py      #     which provider the settings choose
-│   │       ├── openrouter_model.py        #     OpenRouter (default): Together, Venice as fallback
+│   │       ├── openrouter_model.py        #     OpenRouter (default): Together, two fallbacks
 │   │       ├── first_token_guard.py       #     a request with no first token in time goes to the fallback
 │   │       ├── openai_compatible_timeouts.py  # explicit timeouts for OpenAI-compatible clients
 │   │       ├── groq_model.py              #     Groq
