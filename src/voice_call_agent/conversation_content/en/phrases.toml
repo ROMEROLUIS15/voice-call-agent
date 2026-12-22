@@ -39,13 +39,20 @@ day_not_said = "What day would the appointment be for?"
 # When the caller hesitates or says no to the read-back: nothing is held or booked, and the code
 # says so instead of the model.
 changing = "All right, the appointment is not booked yet. What should we change, or shall we leave it for another time?"
+# When a caller already booked wants another appointment.
+another_appointment = "Of course, what other appointment shall we book?"
 # After three turns in a row that did not move the call forward: try again, or reach the business
 # directly; the call ends only after a goodbye.
 offer_way_out = "It seems I am not managing to book the appointment by phone. We can try once more, or you can also contact the business directly. What would you like to do?"
 # When the model said nothing: the caller is not left in silence.
 model_silent = "Sorry, I did not manage to answer. Could you say that again?"
-# The last line of a call the caller chose to end after the way out.
-goodbye = "Thank you for calling. Goodbye."
+# The goodbyes; {business_name} is the call's business. A call ends only once one was heard whole.
+# After a booking, when the caller needs nothing else:
+goodbye_agreed = "Perfect, thank you for calling {business_name}. Goodbye."
+# After the way out, or when the caller says nothing:
+goodbye = "Thank you for calling {business_name}. Goodbye."
+# When the caller spoke over a goodbye and then ends the call:
+last_goodbye = "Goodbye."
 # When the scheduling backend does not answer: nothing was booked (INV-5).
 backend_unavailable = "The schedule is not responding right now, so the appointment was not booked. It is best to call back later."
 

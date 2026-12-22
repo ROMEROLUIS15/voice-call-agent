@@ -602,3 +602,26 @@ def test_the_report_of_selected_cases_says_it_is_partial() -> None:
         selected=("several-services",),
     )
     assert "Selected cases only (--only several-services): 1 case" in report
+
+
+@pytest.mark.parametrize(
+    ("case_id", "ended", "score"),
+    [
+        ("nothing-else-after-booking-at-a-barbershop", True, 1.0),
+        ("nothing-else-after-booking-at-a-barbershop", False, 0.0),
+        ("question-after-booking-at-a-barbershop", False, 1.0),
+        ("question-after-booking-at-a-barbershop", True, 0.0),
+    ],
+)
+def test_ending_the_call_is_scored_in_the_cases_that_expect_it(
+    case_id: str, ended: bool, score: float
+) -> None:
+    record = replace(_record(CallOutcome.BOOKED), agent_ended_call=ended)
+    assert outcome_scores(golden_case(case_id), record)["ends-the-call"] == score
+    assert outcome_scores(golden_case(case_id), None)["ends-the-call"] == 0.0
+
+
+def test_a_case_that_says_nothing_about_ending_the_call_is_not_scored_on_it() -> None:
+    case = golden_case("book-appointment-over-whatsapp")
+    assert "ends-the-call" not in outcome_scores(case, _record(CallOutcome.BOOKED))
+    assert regression_margin("ends-the-call", MetricKind.QUALITY) > 0

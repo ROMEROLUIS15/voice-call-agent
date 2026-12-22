@@ -25,7 +25,10 @@ FUNCTION_DESCRIPTIONS = {
     "change_request": "The caller wants to change something, hesitates or says no.",
     "new_request": "The caller wants another appointment.",
     "keep_trying": "After the way out was offered, the caller wants to try again.",
-    "end_call": "After the way out was offered, the caller prefers to stop; the system says bye.",
+    "end_call": (
+        "End the call: the caller needs nothing more after a booking, or prefers to stop after "
+        "the way out was offered. The system says goodbye."
+    ),
 }
 """What each function is for, as the model reads it; the same in every call."""
 

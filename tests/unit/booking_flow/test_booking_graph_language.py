@@ -10,6 +10,7 @@ from tests.practice_catalogs import MONDAY, TWO_BUSINESSES
 from tests.write_guard_fixtures import CALL_ID, TUESDAY, GuardedCall, guarded_call
 from voice_call_agent.booking_flow.booking_graph import BookingGraph
 from voice_call_agent.booking_flow.booking_steps import BookingSteps
+from voice_call_agent.booking_flow.farewell import ANSWER_WAIT_SECS, Farewell
 from voice_call_agent.booking_flow.step_outcomes import Step
 from voice_call_agent.conversation_content.content_loader import load_conversation_content
 
@@ -30,7 +31,19 @@ def _graph(call: GuardedCall) -> BookingGraph:
         today=MONDAY,
         caller_words=lambda: ENGLISH_DAY_WORDS,
     )
-    return BookingGraph(steps=steps, content=SPANISH, role="rol", greeting="Hola, Barbería Uno.")
+    return BookingGraph(
+        steps=steps,
+        content=SPANISH,
+        role="rol",
+        greeting="Hola, Barbería Uno.",
+        farewell=Farewell(
+            content=SPANISH,
+            business_name="Barbería Uno",
+            call_id=CALL_ID,
+            watch=lambda _end: None,
+            answer_wait_secs=ANSWER_WAIT_SECS,
+        ),
+    )
 
 
 def _functions(node: NodeConfig) -> dict[str, FlowsFunctionSchema]:
@@ -43,7 +56,7 @@ def _task(node: NodeConfig) -> str:
 
 
 def _said(node: NodeConfig) -> list[str]:
-    return [action["text"] for action in node.get("pre_actions", [])]
+    return [action["text"] for action in node.get("pre_actions", []) if "text" in action]
 
 
 async def _run(function: FlowsFunctionSchema, **arguments: Any) -> tuple[Any, NodeConfig | None]:
@@ -93,3 +106,50 @@ async def test_the_way_out_speaks_the_new_language() -> None:
         _, node = await _run(check, service_id="massage", day_number=TUESDAY.day)
     assert node is not None and node.get("name") == Step.OFFER_WAY_OUT.value
     assert _said(node) == [ENGLISH.offer_way_out]
+
+
+async def test_an_english_call_names_each_service_in_english_from_the_times_to_the_read_back() -> (
+    None
+):
+    graph = _graph(await guarded_call())
+    graph.use_content(ENGLISH, "role")
+    check = _functions(graph.initial_node())["check_availability"]
+    _, choose = await _run(check, service_id="haircut", day_number=TUESDAY.day)
+    assert choose is not None and "For Haircut on Tuesday" in _task(choose)
+    _, name = await _run(check, service_id="haircut", day_number=TUESDAY.day, start="15:30")
+    assert name is not None and _task(name).startswith("Your task now: the name. Haircut is free")
+    result, confirm = await _run(_functions(name)["propose_booking"], client_name="Ana Example")
+    assert result["service"] == "Haircut"  # What the model is told was proposed.
+    assert confirm is not None and _said(confirm)[0].startswith("To confirm: Haircut, on Tuesday")
+
+
+async def test_an_english_call_says_the_original_name_of_a_service_without_an_english_one() -> None:
+    call = await guarded_call()
+    graph = _graph(call)
+    graph.use_content(ENGLISH, "role")
+    check = _functions(graph.initial_node())["check_availability"]
+    said = {"day_number": TUESDAY.day, "start": "11:00"}
+    await _run(check, service_id="full", client_name="Ana Example", **said)
+    queued, confirm = await _run(check, service_id="haircut", **said)
+    assert (queued["service"], queued["after"]) == ("Haircut", "Corte y barba")
+    assert confirm is not None
+    assert _said(confirm)[0] == (
+        "To confirm: Corte y barba, on Tuesday, October twenty-seventh, at eleven in the morning, "
+        "under the name Ana Example. Then we go on with haircut."
+    )
+    call.caller_speaks()
+    booked, node = await _run(_functions(graph.node(Step.CONFIRM))["confirm_booking"])
+    assert booked["next_service"] == "Haircut" and node is not None
+    assert _said(node)[0].startswith(
+        "All set, the corte y barba appointment is booked for Tuesday, October twenty-seventh, "
+        "at eleven in the morning. Now, the haircut appointment. To confirm: Haircut,"
+    )
+
+
+async def test_a_spanish_call_keeps_the_spanish_names_of_services_with_an_english_one() -> None:
+    graph = _graph(await guarded_call())
+    check = _functions(graph.initial_node())["check_availability"]
+    said = {"day_number": TUESDAY.day, "start": "11:00"}
+    result, confirm = await _run(check, service_id="haircut", client_name="Ana Ejemplo", **said)
+    assert result["service"] == "Corte" and confirm is not None
+    assert _said(confirm)[0].startswith("Para confirmar: Corte, el martes")

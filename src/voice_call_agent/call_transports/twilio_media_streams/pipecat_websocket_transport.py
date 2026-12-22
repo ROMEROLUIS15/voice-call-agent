@@ -10,7 +10,7 @@ from pipecat.transports.websocket.fastapi import (
 from voice_call_agent.call_transports.twilio_media_streams.stream_handshake import (
     StreamStartEvent,
 )
-from voice_call_agent.speech_pipeline.audio_format import AudioFormat
+from voice_call_agent.speech_pipeline.audio_format import END_SILENCE_SECS, AudioFormat
 
 # μ-law at 8 kHz end to end: no resampling on input or output.
 TWILIO_AUDIO_FORMAT = AudioFormat(input_sample_rate_hz=8000, output_sample_rate_hz=8000)
@@ -34,6 +34,7 @@ def build_media_stream_transport(
         params=FastAPIWebsocketParams(
             audio_in_enabled=True,
             audio_out_enabled=True,
+            audio_out_end_silence_secs=END_SILENCE_SECS,
             add_wav_header=False,
             serializer=serializer,
             # Twilio sends no `Origin`; the stream admission token authenticates the socket.

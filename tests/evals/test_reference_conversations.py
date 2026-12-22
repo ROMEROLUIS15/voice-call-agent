@@ -149,10 +149,13 @@ def _assert_the_kept_transcript_shows_what_was_said(
 def _functions(case: GoldenCase) -> list[str]:
     """The availability check on the first caller turn (again on the next when the code asked
     for a day not said), then the confirmation on each later turn, after the read-back (ADR
-    0019); a "sí" said over the read-back books nothing, and the next turn answers it again."""
+    0019); a "sí" said over the read-back books nothing, and the next turn answers it again.
+    In a case where the agent ends the call, the last turn needs nothing more: `end_call`."""
     checks = 2 if case.expected.day_asked else 1
-    asking = len(case.turns) - len(_greetings(case))
-    return [BOOKING_SEQUENCE[0]] * checks + [BOOKING_SEQUENCE[1]] * (asking - checks)
+    ends = 1 if case.expected.agent_ends_call else 0
+    asking = len(case.turns) - len(_greetings(case)) - ends
+    confirms = [BOOKING_SEQUENCE[1]] * (asking - checks)
+    return [BOOKING_SEQUENCE[0]] * checks + confirms + ["end_call"] * ends
 
 
 def _greetings(case: GoldenCase) -> list[str]:
@@ -211,8 +214,11 @@ async def test_a_line_said_with_a_function_call_does_not_end_the_turn(case: Gold
     # A caller who barges in may land on the line said with the call or on the read-back after
     # it; over the read-back, the "sí" books nothing and the next answer confirms again.
     checks = 2 if case.expected.day_asked else 1
-    confirmations = tools[checks:]
+    ends = 1 if case.expected.agent_ends_call else 0
+    confirmations = tools[checks : len(tools) - ends]
+    assert tools[len(tools) - ends :] == ["end_call"] * ends
     assert tools[:checks] == [BOOKING_SEQUENCE[0]] * checks
-    assert 1 <= len(confirmations) <= len(case.turns) - len(_greetings(case)) - checks
+    assert 1 <= len(confirmations) <= len(case.turns) - len(_greetings(case)) - checks - ends
+    assert record.agent_ended_call == bool(case.expected.agent_ends_call)
     assert set(confirmations) == {BOOKING_SEQUENCE[1]}
     assert record.trace.outcome == case.expected.outcome

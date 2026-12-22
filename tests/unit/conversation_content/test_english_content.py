@@ -3,8 +3,10 @@ say them, from the locale's own files, with the same facts as in Spanish."""
 
 from datetime import date, time
 
+from tests.practice_catalogs import MONDAY, TWO_BUSINESSES
 from voice_call_agent.booking_flow.flow_arguments import CheckAvailabilityArguments
 from voice_call_agent.booking_flow.said_day import relative_day_key, said_day
+from voice_call_agent.conversation_content.business_briefing import booking_prompt
 from voice_call_agent.conversation_content.content_loader import load_conversation_content
 from voice_call_agent.conversation_content.spoken_moments import (
     proposal_read_back,
@@ -106,3 +108,12 @@ def test_the_free_times_and_why_a_time_is_refused_in_english() -> None:
         "On Friday, November twentieth the appointment can start between nine in the morning and "
         "ten in the morning and at four in the afternoon. What time would you like?"
     )
+
+
+def test_an_english_booking_prompt_lists_the_english_names_and_the_original_without_one() -> None:
+    business = TWO_BUSINESSES.business("barbershop").context(None)
+    english = booking_prompt(EN, business, MONDAY)
+    assert "- Haircut [haircut]: 30 minutes" in english
+    assert "- Corte y barba [full]: 60 minutes" in english  # No English name entered.
+    spanish = booking_prompt(ES, business, MONDAY)
+    assert "- Corte [haircut]: 30 minutos" in spanish and "Haircut" not in spanish

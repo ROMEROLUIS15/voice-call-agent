@@ -29,7 +29,14 @@ TWO_BUSINESSES = PracticeCatalog.model_validate(
                 "timezone": "America/Caracas",
                 "greeting": "Hola, Barbería Uno.",
                 "services": [
-                    {"id": "haircut", "name": "Corte", "duration_min": 30, "price": "8.00"},
+                    {
+                        "id": "haircut",
+                        "name": "Corte",
+                        "name_en": "Haircut",
+                        "duration_min": 30,
+                        "price": "8.00",
+                    },
+                    # No English name: an English call says its original name.
                     {"id": "full", "name": "Corte y barba", "duration_min": 60, "price": None},
                 ],
                 "opening_hours": {day: _WEEKDAYS for day in ("mon", "tue", "wed", "thu", "fri")},

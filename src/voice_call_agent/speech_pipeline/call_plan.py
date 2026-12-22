@@ -15,6 +15,7 @@ from pipecat.observers.base_observer import BaseObserver
 
 from voice_call_agent.booking_flow.booking_graph import BookingGraph
 from voice_call_agent.booking_flow.booking_steps import BookingSteps
+from voice_call_agent.booking_flow.farewell import ANSWER_WAIT_SECS, Farewell
 from voice_call_agent.call_session.session import CallSession
 from voice_call_agent.conversation_content.business_briefing import booking_prompt
 from voice_call_agent.conversation_content.content_loader import (
@@ -25,8 +26,9 @@ from voice_call_agent.observability.backend_timing import TimedSchedulingBackend
 from voice_call_agent.observability.call_trace_recorder import CallTraceRecorder
 from voice_call_agent.scheduling_backend.scheduling_models import BusinessContext
 from voice_call_agent.scheduling_backend.scheduling_port import SchedulingBackend
+from voice_call_agent.speech_pipeline.goodbye_hearing import GoodbyeHearing
 from voice_call_agent.speech_pipeline.language_lock import ModelInstructions
-from voice_call_agent.speech_pipeline.read_back_hearing import ReadBackHearing
+from voice_call_agent.speech_pipeline.line_hearing import LineHearing
 from voice_call_agent.write_guards.booking_guard import BookingGuard
 
 
@@ -54,6 +56,7 @@ def plan_call(
     backend: SchedulingBackend | None,
     recorder: CallTraceRecorder,
     today_in: Callable[[str], date],
+    answer_wait_secs: float = ANSWER_WAIT_SECS,
 ) -> CallPlan:
     """`contents` holds every loaded locale's content; the call starts in `default_locale`.
     `today_in` gives today's date in a time zone: the business's, for "mañana" to be right."""
@@ -64,7 +67,9 @@ def plan_call(
         return _plan_without_booking(contents, default_locale)
     today = today_in(business.timezone)
     role = booking_prompt(content, business, today)
-    hearing = ReadBackHearing()  # A "sí" said over the read-back books nothing.
+    hearing = LineHearing()  # A "sí" said over the read-back books nothing.
+    # A goodbye spoken over, even by a voice that brought no turn, does not end the call.
+    goodbye = GoodbyeHearing(words=lambda: recorder.caller_words, call_id=session.call_id)
     graph = _booking_graph(
         session,
         business,
@@ -74,6 +79,8 @@ def plan_call(
         recorder=recorder,
         today=today,
         hearing=hearing,
+        goodbye=goodbye,
+        answer_wait_secs=answer_wait_secs,
     )
 
     def booking_in(locale: str) -> ModelInstructions:
@@ -87,7 +94,7 @@ def plan_call(
         system_prompt=role,
         greeting=business.greeting,
         booking_flow=graph,
-        observers=(hearing,),
+        observers=(hearing, goodbye),
         locale=default_locale,
         instructions_in=booking_in if can_switch else None,
     )
@@ -120,7 +127,9 @@ def _booking_graph(
     backend: SchedulingBackend,
     recorder: CallTraceRecorder,
     today: date,
-    hearing: ReadBackHearing,
+    hearing: LineHearing,
+    goodbye: GoodbyeHearing,
+    answer_wait_secs: float,
 ) -> BookingGraph:
     """The booking conversation of a call whose business was resolved, in `content`'s locale."""
     # Each request the conversation makes lands in the call's trace with how long it took.
@@ -148,5 +157,13 @@ def _booking_graph(
         content=content,
         role=role,
         greeting=business.greeting,
+        farewell=Farewell(
+            content=content,
+            business_name=business.name,
+            call_id=session.call_id,
+            watch=goodbye.arm,
+            voice_unanswered=goodbye.voice_unanswered,
+            answer_wait_secs=answer_wait_secs,
+        ),
         on_read_back=hearing.arm,
     )

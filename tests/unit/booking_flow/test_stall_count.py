@@ -53,5 +53,5 @@ async def test_keep_trying_starts_over_from_the_request() -> None:
     assert (again.next_step, again.result["status"]) == (Step.REQUEST, "trying_again")
     stall = StepOutcome({"status": "unknown_service"}, None)
     assert steps.tally(stall).next_step is None  # Counting from zero again.
-    assert steps.model_silent() is False  # A silence is a stall too: two so far.
-    assert steps.model_silent() is True
+    assert steps.stalls.stalled() is False  # A silence is a stall too: two so far.
+    assert steps.stalls.stalled() is True

@@ -26,6 +26,13 @@ class ServiceOffering(_Model):
     name: str
     duration_min: int
     price: Decimal | None
+    name_en: str | None = None
+    """The name in English, when the business entered one: an English call says it."""
+
+    def name_in(self, locale: str) -> str:
+        """The name said in a call in `locale`: the English name in an English call when the
+        business entered one, the original name otherwise. The id never changes."""
+        return self.name_en if locale == "en" and self.name_en else self.name
 
 
 class OpeningHours(_Model):

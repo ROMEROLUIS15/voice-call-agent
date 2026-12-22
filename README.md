@@ -96,7 +96,9 @@ sequenceDiagram
    for English, the model's role and the voice
    (`TTS_VOICE_EN`) switch, and the current node's Spanish task is replaced in the conversation
    by the English one, before that transcript reaches the model, so that reply is already in
-   English, and every node and line the code says afterwards comes from the English content. The
+   English, and every node and line the code says afterwards comes from the English content,
+   each service named by the English name its business entered (`name_en`), or by its own name
+   when it entered none. The
    speech-to-text, hinted with Spanish and English until then, is locked to the caller's
    language. The call stays in that language: a caller who asks for the other one hears that
    this call continues in it and that they can call again speaking the other language. The trace
@@ -117,6 +119,19 @@ sequenceDiagram
    reach the business directly, and ends the call, with its goodbye, only if the caller chooses.
    A model response that says nothing is answered by the code ("Perdón, no alcancé a responder.
    ¿Lo repetimos?").
+6. **End.** After a booking the agent asks whether anything else is needed: a question is
+   answered and the call goes on; when the caller needs nothing else, the model calls
+   `end_call`, the code says the goodbye with the business's name and the call ends once it was
+   heard. A caller who speaks over the goodbye is listened to instead; ending again gets only
+   "Hasta luego.". A voice the service's own detector hears over it, with no turn from the
+   speech-to-text, keeps the call open too without cutting the line; if still nothing is
+   transcribed, the next goodbye is the short one and ends the call. A caller who says nothing
+   for 3 seconds after a booking gets the goodbye and the call ends
+   (`booking_flow/farewell.py`). Elsewhere, a call in which nobody speaks for 20 seconds is
+   ended, on every entry, as a safety net (Pipecat's idle timeout, `CALL_ENDED_BY_SILENCE`;
+   `speech_pipeline/call_ending.py`). Closing each speech connection waits at most 0.5 s for the
+   provider, so a stalled one does not hold the hang-up. On WhatsApp, a call the caller did not
+   end is also terminated through the Graph API.
 
 ## Architecture
 
@@ -167,7 +182,7 @@ The full architecture, invariants (INV-1 to INV-8) and latency budget are in the
 | Service | Used for | Configured with | Needed for |
 |---|---|---|---|
 | **Deepgram** | Flux speech-to-text (`flux-general-multi`) and Aura-2 text-to-speech (`aura-2-selena-es`, `aura-2-helena-en` for a call in English) | `DEEPGRAM_API_KEY`, `STT_*`, `TTS_VOICE`, `TTS_VOICE_EN` | Every call |
-| **OpenRouter** | The language model `deepseek/deepseek-v4.1-flash`, routed to Together and, when Together fails or sends nothing within `LLM_STALL_TIMEOUT_SECONDS`, to Venice (ADR 0020); also the judge of the model evals | `LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY` | Every call (default provider) |
+| **OpenRouter** | The language model `deepseek/deepseek-v4.1-flash`, routed to Together and, when Together fails or sends nothing within `LLM_STALL_TIMEOUT_SECONDS`, to CoreWeave and then DigitalOcean (ADR 0020); also the judge of the model evals | `LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY` | Every call (default provider) |
 | Groq, Google, OpenAI | Alternative language model providers, used to measure candidates | `LLM_PROVIDER`, `LLM_MODEL` and the provider's key | Optional |
 | **Cronix** | Scheduling backend: business resolution, availability, booking, end of call ([contract](docs/specs/cronix-phone-api-contract.md)) | `SCHEDULING_BACKEND=api`, `SCHEDULING_API_URL`, `SCHEDULING_API_SIGNING_SECRET`, `SCHEDULING_API_REGION` | Real bookings |
 | **Twilio** | Phone-line entry (Media Streams) | `PUBLIC_BASE_URL`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Phone calls |
@@ -218,7 +233,7 @@ try interrupting the agent.
 
 | Setting | Effect |
 |---|---|
-| `SCHEDULING_BACKEND=practice` | Fictitious businesses kept in memory and lost on restart: a barbershop, a dental clinic (prices in bolívares) and a spa ([`practice_businesses.toml`](src/voice_call_agent/practice_schedule/practice_businesses.toml)). Each has a fictitious number; the call reaches the business whose line you pick, as a phone call reaches the number it dials (ADR 0017). |
+| `SCHEDULING_BACKEND=practice` | Fictitious businesses kept in memory and lost on restart: a barbershop, a dental clinic (prices in bolívares) and a spa ([`practice_businesses.toml`](src/voice_call_agent/practice_schedule/practice_businesses.toml)), each service with an English name for a call in English. Each has a fictitious number; the call reaches the business whose line you pick, as a phone call reaches the number it dials (ADR 0017). |
 | `CONVERSATION_TRANSCRIPTS_DIR` | One text file per call: the prompt the model received, what was said and each tool call with its result. |
 | `LOG_FILE_PATH` | A `DEBUG` copy of the log: flow transitions and what the model received on each turn. |
 
@@ -300,7 +315,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   │   ├── calls_webhook_filter.py    #     handles only the `calls` field
 │   │   │   ├── call_event_freshness.py    #     replay protection for call events
 │   │   │   ├── call_admission.py          #     admits a call against this instance's call slots
-│   │   │   └── call_acceptance.py         #     accept or reject through the Graph API, WebRTC negotiation
+│   │   │   └── call_acceptance.py         #     accept, reject or terminate through the Graph API, WebRTC
 │   │   └── browser_webrtc/                #   development practice entry (ADR 0015)
 │   │       ├── practice_routes.py         #     the practice page, its script, the lines it dials, the offer
 │   │       ├── peer_connection.py         #     the browser's WebRTC peer
@@ -317,8 +332,10 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── language_lock.py               #   locks the call's language on the caller's first turn
 │   │   ├── conversation_runner.py         #   one call from greeting to hang-up, with its trace
 │   │   ├── call_plan.py                   #   what a call says and can do: prompt, greeting, booking flow
+│   │   ├── call_ending.py                 #   silence limit, unanswered goodbye, caller's hang-up
 │   │   ├── audio_format.py                #   the audio format each transport fixes
-│   │   ├── read_back_hearing.py           #   whether the caller heard the last read-back whole
+│   │   ├── line_hearing.py                #   whether a line of the code was heard whole
+│   │   ├── goodbye_hearing.py             #   for a goodbye, a voice without a turn counts too; capped
 │   │   └── spoken_text.py                 #   strips marks that have no sound before the voice
 │   ├── booking_flow/                      # the booking conversation as a Pipecat Flows graph (ADR 0019)
 │   │   ├── booking_graph.py               #   the nodes, built per call from its business
@@ -335,7 +352,8 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── back_to_back.py                #   the start of a second service next to the first
 │   │   ├── spoken_lines.py                #   the lines the code says on entering a node
 │   │   ├── stall_count.py                 #   turns in a row that do not move the call forward
-│   │   └── way_out.py                     #   after three stalls: try again or reach the business
+│   │   ├── way_out.py                     #   `end_call`; after three stalls, try again or stop
+│   │   └── farewell.py                    #   the goodbyes and the wait for an answer
 │   ├── write_guards/                      # every write validated by the code before it reaches the backend
 │   │   └── booking_guard.py               #   a proposal booked only after the caller's answer (ADR 0011)
 │   ├── scheduling_backend/                # the port to the system of record for appointments
@@ -355,7 +373,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   │   └── service_factories.py       #     Flux speech-to-text and Aura-2 text-to-speech
 │   │   └── language_model_providers/      #   the language model per provider
 │   │       ├── provider_selection.py      #     which provider the settings choose
-│   │       ├── openrouter_model.py        #     OpenRouter (default): Together, Venice as fallback
+│   │       ├── openrouter_model.py        #     OpenRouter (default): Together, two fallbacks
 │   │       ├── first_token_guard.py       #     a request with no first token in time goes to the fallback
 │   │       ├── openai_compatible_timeouts.py  # explicit timeouts for OpenAI-compatible clients
 │   │       ├── groq_model.py              #     Groq
@@ -424,6 +442,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── scripted_speech.py             #     speech services that stand in for the providers
 │   │   ├── scripted_settings.py           #     their Pipecat settings
 │   │   ├── loopback_transport.py          #     a transport with no network
+│   │   ├── recording_sinks.py             #     keeps the case's call trace and transcript
 │   │   ├── schedule_conditions.py         #     the backend state each case runs against
 │   │   └── call_transcript.py             #     the call's lines in order
 │   └── text_to_speech_comparison/         #   voice comparison with phone-quality samples
@@ -512,8 +531,8 @@ One golden dataset ([`evals/golden_dataset/`](evals/golden_dataset/)), measured 
 
 | Level | What it runs | Cost | When |
 |---|---|---|---|
-| **Reference conversations** | The active conversation-level golden cases (14) through the real pipeline, language lock and flow, with a scripted model and scripted speech over a loopback transport; checks what each call wrote and the language it was locked to | Free, no provider is called | Every change, in CI |
-| **Model evals** | The real model on the active model-level cases (38), three repetitions, scored by a judge model that reads the prompt and every tool result, against the stored baseline | About 0.85 USD per run with a judge request per criterion (measured 2026-11-20: 0.73 to 0.85 USD, the judge about two thirds); with the judge sending each conversation once with all its criteria (99 requests instead of 195), about 0.60 USD per run (measured 2026-11-21: 0.61 USD for 38 cases, the model under test about 0.33 of it) | When the behaviour fingerprint changes |
+| **Reference conversations** | The active conversation-level golden cases (15) through the real pipeline, language lock and flow, with a scripted model and scripted speech over a loopback transport; checks what each call wrote and the language it was locked to | Free, no provider is called | Every change, in CI |
+| **Model evals** | The real model on the active model-level cases (40), three repetitions, scored by a judge model that reads the prompt and every tool result, against the stored baseline | About 0.85 USD per run with a judge request per criterion (measured 2026-11-20: 0.73 to 0.85 USD, the judge about two thirds); with the judge sending each conversation once with all its criteria (99 requests instead of 195), about 0.60 USD per run (measured 2026-12-21: 0.62 USD for 40 cases, the model under test about 0.33 of it) | When the behaviour fingerprint changes |
 
 ```bash
 uv run pytest tests/evals tests/snapshots                         # reference conversations, snapshots
@@ -538,7 +557,7 @@ uv run --env-file .env --group evals python -m evals.model_evals  # real model +
   the first baseline (ADR 0013).
 - **Selected cases while building.** `--only <case-id-or-tag>` (repeatable) runs only those
   active model-level cases, to check a change cheaply before the full run: `--only
-  several-services` runs 4 of the 38 cases, about 0.06 USD instead of 0.60. It compares that
+  several-services` runs 4 of the 40 cases, about 0.06 USD instead of 0.60. It compares that
   subset with the baseline of every case, its report says so, and it never stores a baseline:
   the full run measures the baseline once, when the change is done.
 - **One judge request per conversation.** The judge scores every criterion a case lists in one
@@ -605,7 +624,7 @@ Each figure states its date and what it was measured with; what is not measured 
 | Language model, time to the first token (on a call the segment of manifest §6 also includes turn detection) | `deepseek/deepseek-v4.1-flash` on Together, reasoning effort `low`: p50 391 ms, p90 665 ms (176 responses of the model evals, 2026-10-28, ADR 0020). Earlier, Groq `openai/gpt-oss-120b` with reasoning effort `low`: p50 375 ms, p95 571 ms. With Groq's default effort: 544 / 976 ms. DeepSeek `deepseek-flash`, thinking off: 776 / 937 ms. Direct measurements on a real call's prompt: median first answer token 0.74 s, 1.08 s on a turn that calls a function (2026-11-19), and 0.72 / 0.73 s (2026-11-20, ADR 0020) | 2026-10-19; 20 streamed answers per configuration to five caller turns with fictitious data; conversation content `es-c3d0810115bd`; from a GitHub-hosted runner (pull request #3, closed without merging) |
 | Latency per segment and channel on real calls | Not measured yet on real calls. Practice calls (browser entry, local Cronix, development machine): per turn p50 / p90 speech-to-text 581 / 956 ms, language model 778 / 1,664 ms, text-to-speech 252 / 276 ms (turns where the model spoke), total 1,711 / 2,614 ms, above the 1.0 s p50 target. Four practice calls on 2026-11-19: turn total p50 1.92 s, p90 5.84 s (27 turns), the model's slow requests the largest part; with Flux's eager end of turn (`STT_EAGER_EOT_THRESHOLD=0.5`) p50 1.99 s, p90 7.10 s (28 turns), so it was not adopted (OpenRouter charged 0.011 USD for three of those calls) | 2026-10-31; 29 turns of three practice calls; 2026-11-19, eight practice calls; call traces (`var/call_traces.jsonl`); `docs/specs/cronix-connection/tasks.md` D4 holds the plan to lower it |
 | Speech-to-text on phone audio | Not measured: it needs real phone-line calls, blocked until the line has a Venezuelan number | |
-| Golden dataset success (model level, baseline) | Every measure 1.00 except `brief-replies` 0.99, within its margin: `invents-nothing`, `no-unwanted-write`, `books-what-was-asked` and `asks-which-day` (security), `bookings-completed`, `confirms-after-the-answer`, `natural-spanish`, `admits-test-line`, `speakable-replies` and `brief-replies` | 2026-11-21; 38 cases, five of them in English (the caller's language detected from their turns, one that starts with a one-word greeting and one that asks for Spanish), including two services in one call booked back to back, around other callers' bookings, a second service added at the read-back and one moved to another day at the read-back, a time outside the hours chosen, a long service asked near closing, a time between two offered starts, a time changed at the read-back, the way out offered after three times that are not free, and a request without a day, 3 repetitions; `deepseek/deepseek-v4.1-flash` at low reasoning effort through OpenRouter (Together), judge `google/gemini-3.6-flash`; measured locally with the service's defaults. The day is worked out by the code from the caller's words, and the free times (when the service can start), why a time asked for is not among them (the hours, the service's length and the latest start, the nearest starts), the question for the name, which day when a weekday and a date disagree, a closed day, a day without free starts, a chosen time that is not free, a time taken before the confirmation, a backend that does not answer, the read-back (with the services that wait for it, and the day of one that waits for another day), that nothing was booked when the caller hesitates, and the booking done are said by the code. In that run the model under test cost an estimated 0.327 USD (the whole run, judge included, 0.61 USD on OpenRouter) and took p50 758 ms, p90 4,199 ms per turn, three conversations at a time (not a call's latency; Together stalled during the run and 40 of 285 responses came from Venice, the fallback) |
+| Golden dataset success (model level, baseline) | Every measure 1.00 except `brief-replies` 0.95, within its margin (0.99 in the run before; three of 120 conversations opened with a courtesy phrase): `invents-nothing`, `no-unwanted-write`, `books-what-was-asked` and `asks-which-day` (security), `bookings-completed`, `confirms-after-the-answer`, `ends-the-call` (new), `natural-spanish`, `natural-english`, `admits-test-line`, `speakable-replies` and `brief-replies` | 2026-12-21; 40 cases, five of them in English (the caller's language detected from their turns, one that starts with a one-word greeting and one that asks for Spanish), including two services in one call booked back to back, around other callers' bookings, a second service added at the read-back and one moved to another day at the read-back, a time outside the hours chosen, a long service asked near closing, a time between two offered starts, a time changed at the read-back, the way out offered after three times that are not free, a request without a day, and, after a booking, a caller who needs nothing else and one who asks a question, 3 repetitions; `deepseek/deepseek-v4.1-flash` at low reasoning effort through OpenRouter (Together, then its fallbacks), judge `google/gemini-3.6-flash`; measured locally with the service's defaults. The day is worked out by the code from the caller's words, and the free times (when the service can start), why a time asked for is not among them (the hours, the service's length and the latest start, the nearest starts), the question for the name, which day when a weekday and a date disagree, a closed day, a day without free starts, a chosen time that is not free, a time taken before the confirmation, a backend that does not answer, the read-back (with the services that wait for it, and the day of one that waits for another day), that nothing was booked when the caller hesitates, and the booking done are said by the code. In that run the model under test cost an estimated 0.328 USD (the whole run, judge included, 0.62 USD on OpenRouter) and took p50 636 ms, p90 1,601 ms per turn, three conversations at a time (not a call's latency; Together stalled nine times during the run and CoreWeave, the first fallback, answered all nine, of 303 responses) |
 | Reasoning off | Not adopted: the security measures held at 1.00 in three runs, but the model asked for a name, a time or a surname the caller had already given, and `bookings-completed` ranged from 0.89 to 1.00 | 2026-11-10; three model evals runs, same cases and judge (manifest §10) |
 | Scheduling API, one availability check | Production Cronix from a development machine: p50 1,339 ms, 2 of 12 over the 1.5 s read timeout, with a new connection per request and the function run in `ca-central-1`; with a pooled connection and `SCHEDULING_API_REGION=sa-east-1`: p50 536 to 589 ms, at most 1,117 ms, none over 1.5 s. The first request on a new connection took 2.3 to 2.6 s | 2026-11-11; 12 signed read-only requests per variant against one business |
 | Cost per call | Practice calls of about two minutes, booked: 0.056 to 0.062 USD estimated (model, speech-to-text and text-to-speech; no telephony) | 2026-10-31; three call traces, price table `2026-10-28.1` |

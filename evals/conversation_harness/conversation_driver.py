@@ -20,6 +20,7 @@ from pipecat.transcriptions.language import Language
 
 from evals.conversation_harness.call_transcript import SpokenTurn, call_transcript
 from evals.conversation_harness.loopback_transport import LoopbackTransport
+from evals.conversation_harness.recording_sinks import RecordingTraceSink, TranscriptKeepingSink
 from evals.conversation_harness.schedule_conditions import harness_clock, schedule_for
 from evals.conversation_harness.scripted_speech import (
     RecordingTextToSpeech,
@@ -45,10 +46,7 @@ from voice_call_agent.conversation_content.content_loader import (
     ConversationContent,
 )
 from voice_call_agent.observability.call_trace import CallTrace, ServiceVersions
-from voice_call_agent.observability.conversation_transcript import (
-    ConversationTranscript,
-    ConversationTranscriptSink,
-)
+from voice_call_agent.observability.conversation_transcript import ConversationTranscriptSink
 from voice_call_agent.observability.cost_estimation import load_price_table
 from voice_call_agent.observability.error_taxonomy import ErrorCode
 from voice_call_agent.practice_schedule.in_memory_schedule import InMemorySchedule
@@ -64,6 +62,8 @@ _START_TIMEOUT_S = 15.0
 _REPLY_TIMEOUT_S = 30.0
 """A real model may take a while; a stalled conversation still fails instead of hanging."""
 _END_TIMEOUT_S = 10.0
+_AGENT_ENDS_WITHIN_S = 2.0
+"""How long after its last reply the agent has to end a call its case is checked on."""
 _SILENT_REPLY_S = 1.0
 """A reply whose audio all played before the model finished is over after this much silence."""
 _SETTLED_S = 0.3
@@ -105,6 +105,8 @@ class ConversationRecord:
     played_ms: float
     business: BusinessContext | None
     """The business the schedule resolved for the call; `None` without a schedule."""
+    agent_ended_call: bool = False
+    """The agent ended the call before the harness hung up."""
 
     @property
     def model_replies(self) -> list[str]:
@@ -139,28 +141,6 @@ class _PromptKeepingModelFactory:
             self.connection_lost = True
 
 
-class _TranscriptKeepingSink:
-    """Keeps the call's transcript, which names the prompt the call ended with, and passes it
-    on to the case's own sink."""
-
-    def __init__(self, passed_to: ConversationTranscriptSink | None) -> None:
-        self._passed_to = passed_to
-        self.transcript: ConversationTranscript | None = None
-
-    async def write(self, transcript: ConversationTranscript) -> None:
-        self.transcript = transcript
-        if self._passed_to is not None:
-            await self._passed_to.write(transcript)
-
-
-class _RecordingTraceSink:
-    def __init__(self) -> None:
-        self.traces: list[CallTrace] = []
-
-    async def write(self, trace: CallTrace) -> None:
-        self.traces.append(trace)
-
-
 async def hold_conversation(
     case: GoldenCase,
     *,
@@ -173,10 +153,10 @@ async def hold_conversation(
     holds every locale the call may move to; it starts in the default one."""
     stt, tts = ScriptedSpeechToText(Language(case.language)), RecordingTextToSpeech()
     transport = LoopbackTransport()
-    sink = _RecordingTraceSink()
+    sink = RecordingTraceSink()
     schedule = schedule_for(case.schedule, case.business)
     model = _PromptKeepingModelFactory(create_language_model)
-    kept = _TranscriptKeepingSink(transcript_sink)
+    kept = TranscriptKeepingSink(transcript_sink)
     runner = PipecatConversationRunner(
         factories=scripted_factories(stt, tts, model.create),
         contents=contents,
@@ -193,6 +173,7 @@ async def hold_conversation(
     call = asyncio.create_task(runner.run(transport, session, audio_format))
     try:
         caller_turns = await _converse(case, stt, tts, transport)
+        agent_ended_call = await _ended_by_the_agent(case, call)
     finally:
         await transport.hang_up()
         await asyncio.wait_for(call, _END_TIMEOUT_S)
@@ -208,7 +189,15 @@ async def hold_conversation(
         synthesized_ms=tts.synthesized_ms,
         played_ms=transport.output().played_ms,
         business=session.business_context,
+        agent_ended_call=agent_ended_call,
     )
+
+
+async def _ended_by_the_agent(case: GoldenCase, call: asyncio.Task[None]) -> bool:
+    """Only a case that says whether the agent ends the call waits for it to end."""
+    if case.expected.agent_ends_call is not None:
+        await asyncio.wait({call}, timeout=_AGENT_ENDS_WITHIN_S)
+    return call.done()
 
 
 async def _with_business(session: CallSession, schedule: InMemorySchedule | None) -> CallSession:

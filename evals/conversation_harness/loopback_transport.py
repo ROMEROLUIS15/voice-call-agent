@@ -20,6 +20,8 @@ from pipecat.transports.base_input import BaseInputTransport
 from pipecat.transports.base_output import BaseOutputTransport
 from pipecat.transports.base_transport import BaseTransport, TransportParams
 
+from voice_call_agent.speech_pipeline.audio_format import END_SILENCE_SECS
+
 _BYTES_PER_SAMPLE = 2
 
 
@@ -73,7 +75,11 @@ class LoopbackTransport(BaseTransport):
 
     def __init__(self) -> None:
         super().__init__()
-        params = TransportParams(audio_in_enabled=True, audio_out_enabled=True)
+        params = TransportParams(
+            audio_in_enabled=True,
+            audio_out_enabled=True,
+            audio_out_end_silence_secs=END_SILENCE_SECS,
+        )
         self._input = _LoopbackInput(params)
         self._output = _LoopbackOutput(params)
         self._register_event_handler("on_client_connected")

@@ -7,6 +7,7 @@ import pytest
 from pipecat.transports.whatsapp.api import WhatsAppWebhookRequest
 from pydantic import SecretStr
 
+from tests.browser_peer import reported_error_codes
 from tests.whatsapp_payloads import connect_payload
 from voice_call_agent.call_transports.whatsapp_calling.call_acceptance import (
     CallAcceptorNotStartedError,
@@ -32,6 +33,13 @@ class StubGraphApi:
         self.result = result or {"success": True}
         self.error = error
         self.rejected: list[str] = []
+        self.terminated: list[str] = []
+
+    async def terminate_call_to_whatsapp(self, call_id: str) -> dict[str, bool]:
+        self.terminated.append(call_id)
+        if self.error is not None:
+            raise self.error
+        return self.result
 
     async def reject_call_to_whatsapp(self, call_id: str) -> dict[str, bool]:
         self.rejected.append(call_id)
@@ -92,3 +100,23 @@ async def test_failed_rejection_is_logged_not_raised(api: StubGraphApi) -> None:
     acceptor._api = api  # type: ignore[assignment]  # Test double for the Graph API.
     await acceptor.reject("wacid.1")
     assert api.rejected == ["wacid.1"]
+
+
+@pytest.mark.parametrize(
+    ("api", "codes"),
+    [
+        (StubGraphApi(), []),
+        (StubGraphApi(result={"success": False}), ["GRAPH_API_TERMINATE_FAILED"]),
+        (StubGraphApi(error=aiohttp.ClientError()), ["GRAPH_API_TERMINATE_FAILED"]),
+    ],
+    ids=["terminated", "refused", "network-error"],
+)
+async def test_hanging_up_terminates_the_call_and_reports_a_failure(
+    api: StubGraphApi, codes: list[str]
+) -> None:
+    acceptor = WhatsAppCallAcceptor(SETTINGS)
+    acceptor._api = api  # type: ignore[assignment]  # Test double for the Graph API.
+    with reported_error_codes() as reported:
+        await acceptor.hang_up("wacid.1")
+    assert api.terminated == ["wacid.1"]
+    assert reported == codes
