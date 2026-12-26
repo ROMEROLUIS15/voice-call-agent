@@ -103,6 +103,12 @@ sequenceDiagram
    language. The call stays in that language: a caller who asks for the other one hears that
    this call continues in it and that they can call again speaking the other language. The trace
    records the locked language; a transcript without one is `CALLER_LANGUAGE_NOT_DETECTED`.
+   A caller who is not transcribed is asked again ("Perdón, no se escuchó la respuesta. Otra
+   vez, por favor."): 2.5 s after a voice the service's own detector heard that opened no turn,
+   or after 8 s of silence; never while a voice goes on, at most twice in a row without a word,
+   and not after a booking (`speech_pipeline/unheard_caller.py`).
+   The model is told the business's date and the time the call started; a day of another year
+   than the current one is always said with its year ("…de dos mil veintisiete").
 4. **Conversation.** A Pipecat Flows graph (ADR 0019): request → which day (when a weekday and a
    date disagree) → choose a time → name → confirm → booked or not booked. Each node gives the
    model one task and only its functions; the code moves on each function's result. The code
@@ -333,6 +339,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── conversation_runner.py         #   one call from greeting to hang-up, with its trace
 │   │   ├── call_plan.py                   #   what a call says and can do: prompt, greeting, booking flow
 │   │   ├── call_ending.py                 #   silence limit, unanswered goodbye, caller's hang-up
+│   │   ├── unheard_caller.py              #   asks again a caller whose turn brought no words
 │   │   ├── audio_format.py                #   the audio format each transport fixes
 │   │   ├── line_hearing.py                #   whether a line of the code was heard whole
 │   │   ├── goodbye_hearing.py             #   for a goodbye, a voice without a turn counts too; capped
@@ -491,7 +498,7 @@ fixed (constitution §16).
 | Signal | What it holds | Where |
 |---|---|---|
 | **Error codes** | Every error has a code and a kind (real failure or expected outcome), defined in `observability/error_taxonomy.py` and reported through `report_error` | Structured JSON logs; Sentry issues for real failures |
-| **Call trace** | One per call: prompt and model versions, the language the call was locked to (`locked_locale`, also a Sentry tag and metric attribute), latency per turn and per segment (from Pipecat's latency breakdown), provider usage, estimated cost, which upstream served each model response, write decisions, the duration of each backend request, and the ends of turn Flux predicted and withdrew (`eager_turns`, with `STT_EAGER_EOT_THRESHOLD`) | `var/call_traces.jsonl` (`CALL_TRACE_LOG_PATH`); a Sentry transaction per call |
+| **Call trace** | One per call: prompt and model versions, the language the call was locked to (`locked_locale`, also a Sentry tag and metric attribute), the final transcripts per detected language (`detected_languages`), latency per turn and per segment (from Pipecat's latency breakdown), provider usage, estimated cost, which upstream served each model response, write decisions, the duration of each backend request, and the ends of turn Flux predicted and withdrew (`eager_turns`, with `STT_EAGER_EOT_THRESHOLD`) | `var/call_traces.jsonl` (`CALL_TRACE_LOG_PATH`); a Sentry transaction per call |
 | **Backend timing** | Each scheduling request: operation, start, duration, outcome | The trace's `backend_requests`; Sentry `scheduling.request` spans and the `voice.scheduling.request` metric |
 | **Event loop stalls** | Where the loop was blocked | `EVENT_LOOP_STALLED` error code |
 | **Alerts** | Production monitors | [`docs/observability/alerts.md`](docs/observability/alerts.md) |

@@ -52,6 +52,11 @@ class Farewell:
         self._agreed = False
         self._said = False
 
+    @property
+    def after_booking(self) -> bool:
+        """The call is on a step of `AFTER_BOOKING`: the wait for an answer is the goodbye's."""
+        return self._waiting
+
     def moving(self, current: Step, following: Step) -> list[ActionConfig]:
         """What entering `following` does to the wait for an answer, as the node's first actions."""
         if following is not Step.END:

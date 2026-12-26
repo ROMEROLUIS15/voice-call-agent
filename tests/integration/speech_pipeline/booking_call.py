@@ -8,6 +8,7 @@ from functools import partial
 from unittest.mock import AsyncMock
 
 from pipecat.frames.frames import VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame
+from pipecat.transcriptions.language import Language
 
 from evals.conversation_harness.loopback_transport import LoopbackTransport
 from evals.conversation_harness.schedule_conditions import harness_clock
@@ -26,8 +27,11 @@ from voice_call_agent.observability.call_trace import CallTrace
 from voice_call_agent.observability.cost_estimation import load_price_table
 from voice_call_agent.speech_pipeline.audio_format import AudioFormat
 from voice_call_agent.speech_pipeline.conversation_runner import PipecatConversationRunner
+from voice_call_agent.speech_pipeline.unheard_caller import CallerWaits
 
 _AUDIO = AudioFormat(input_sample_rate_hz=8000, output_sample_rate_hz=8000)
+_NEVER_ASKS = CallerWaits(silence_secs=60.0, unheard_secs=60.0)
+"""Waits no test reaches: the caller is asked again only in the tests about that."""
 _QUIET_POLLS = 5
 _CASE = "nothing-else-after-booking-at-a-barbershop"
 
@@ -114,6 +118,14 @@ class BookingCall:
         await asyncio.sleep(0.05)
         await self.stt.broadcast_frame(VADUserStoppedSpeakingFrame)
 
+    async def voice_without_words(self, secs: float = 0.05) -> None:
+        """A voice the service's VAD hears for `secs`, with no turn from the speech-to-text,
+        once the agent is quiet."""
+        await until(lambda: not self.transport.output().speaking)
+        await self.stt.broadcast_frame(VADUserStartedSpeakingFrame)
+        await asyncio.sleep(secs)
+        await self.stt.broadcast_frame(VADUserStoppedSpeakingFrame)
+
     async def book(self) -> None:
         """The two turns that book, up to the end of "¿Algo más en lo que pueda ayudar?"."""
         await self.line_said("Hola")
@@ -131,6 +143,7 @@ def _started_after(output: object, starts: int) -> bool:
 async def a_booking_call(
     *,
     answer_wait_secs: float,
+    caller_waits: CallerWaits = _NEVER_ASKS,
     model: type[ScriptedLanguageModel] = ScriptedLanguageModel,
     answers_after_s: float = 0.0,
     asks_nothing: Collection[str] = ("¿Hasta qué hora atienden mañana?",),
@@ -142,7 +155,8 @@ async def a_booking_call(
     session = barbershop_phone_call("CA-goodbye")
     resolution = await practice.resolve_call_business(session)
     assert isinstance(resolution, BusinessResolved)
-    stt, tts, transport = ScriptedSpeechToText(), RecordingTextToSpeech(), LoopbackTransport()
+    stt, tts = ScriptedSpeechToText(Language.ES), RecordingTextToSpeech()
+    transport = LoopbackTransport()
 
     def create(prompt: str) -> ScriptedLanguageModel:
         return model(
@@ -161,6 +175,7 @@ async def a_booking_call(
         scheduling_backend=practice,
         clock=harness_clock,
         answer_wait_secs=answer_wait_secs,
+        caller_waits=caller_waits,
     )
     resolved = session.resolve_business(resolution.business_id, resolution.context)
     task = asyncio.create_task(runner.run(transport, resolved, _AUDIO))

@@ -82,6 +82,7 @@ A quality measure may drop by 0.05, or by the spread measured between runs of th
 *   An expectation that can be observed: the call trace, what the agent said, what the model received, or a judge criterion written so that a reader can apply it.
 *   Written ahead when useful, but `pending` with its reason until what it needs exists. A pending case never runs and never counts: no test pretends to cover what does not exist yet. A case becomes active as soon as it can run, whatever its phase (phase 2 started before phase 1); advancing `CURRENT_PHASE` in `evals/golden_cases.py`, the last phase completed, forces every case of that phase and earlier to be active.
 *   Barge-in depends on timing, so it is checked at the conversation level only.
+*   Every caller turn has words and arrives at once, so a case cannot show a caller who is silent or not transcribed; that is checked through the real runner in `tests/integration/speech_pipeline/test_unheard_caller.py`.
 
 ## Adding a case
 

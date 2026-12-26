@@ -8,8 +8,8 @@ told in the caller's language once `speech_pipeline.language_lock` locks it.
 """
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, replace
+from datetime import date, datetime, time
 
 from pipecat.observers.base_observer import BaseObserver
 
@@ -37,6 +37,8 @@ class CallPlan:
     system_prompt: str
     greeting: str
     """Said when the call connects; a booking flow says it in its first node instead."""
+    not_heard: Callable[[], str]
+    """What to ask a caller whose turn brought no words, in the call's language at that moment."""
     booking_flow: BookingGraph | None
     observers: tuple[BaseObserver, ...] = ()
     """What the call's pipeline reports to the booking flow: whether a read-back was heard."""
@@ -46,6 +48,30 @@ class CallPlan:
     instructions_in: Callable[[str], ModelInstructions] | None = None
     """Moves the call's content to another locale and says what the model is told in it;
     `None` when only one locale is loaded and the call cannot switch."""
+    after_booking: Callable[[], bool] = lambda: False
+    """Whether the call is on a step where a silent caller gets the goodbye instead."""
+
+
+class LastSystemPrompt:
+    """The system prompt a call ends with, for its transcript: the plan's, or the one in the
+    caller's language once the call switched to it."""
+
+    def __init__(self, plan: CallPlan) -> None:
+        self.text = plan.system_prompt
+        self.plan = plan
+        """The call's plan, whose switch to another locale keeps the prompt it moves to."""
+        if plan.instructions_in is not None:
+            self.plan = replace(plan, instructions_in=self._kept(plan.instructions_in))
+
+    def _kept(
+        self, instructions_in: Callable[[str], ModelInstructions]
+    ) -> Callable[[str], ModelInstructions]:
+        def moved(locale: str) -> ModelInstructions:
+            told = instructions_in(locale)
+            self.text = told.system_instruction
+            return told
+
+        return moved
 
 
 def plan_call(
@@ -55,21 +81,27 @@ def plan_call(
     default_locale: str,
     backend: SchedulingBackend | None,
     recorder: CallTraceRecorder,
-    today_in: Callable[[str], date],
+    now_in: Callable[[str], datetime],
     answer_wait_secs: float = ANSWER_WAIT_SECS,
 ) -> CallPlan:
     """`contents` holds every loaded locale's content; the call starts in `default_locale`.
-    `today_in` gives today's date in a time zone: the business's, for "mañana" to be right."""
-    content = contents[default_locale]
-    can_switch = len(contents) > 1
+    `now_in` gives the current date and time in a time zone: the business's, for "mañana" to be
+    right and for a day of another year to be said with it."""
     business = session.business_context
     if backend is None or business is None or session.business_id is None:
         return _plan_without_booking(contents, default_locale)
-    today = today_in(business.timezone)
-    role = booking_prompt(content, business, today)
+
+    content = contents[default_locale]
+    started = now_in(business.timezone)
+
+    def today() -> date:  # Asked when used: a call can cross midnight.
+        return now_in(business.timezone).date()
+
+    role = booking_prompt(content, business, started.date(), started.time())
     hearing = LineHearing()  # A "sí" said over the read-back books nothing.
     # A goodbye spoken over, even by a voice that brought no turn, does not end the call.
     goodbye = GoodbyeHearing(words=lambda: recorder.caller_words, call_id=session.call_id)
+    farewell = _farewell(content, business, session.call_id, goodbye, answer_wait_secs)
     graph = _booking_graph(
         session,
         business,
@@ -79,25 +111,38 @@ def plan_call(
         recorder=recorder,
         today=today,
         hearing=hearing,
-        goodbye=goodbye,
-        answer_wait_secs=answer_wait_secs,
+        farewell=farewell,
     )
-
-    def booking_in(locale: str) -> ModelInstructions:
-        localized = contents[locale]
-        localized_role = booking_prompt(localized, business, today)
-        earlier = graph.given_tasks()  # Replaced in the conversation by the localized task.
-        graph.use_content(localized, localized_role)
-        return ModelInstructions(localized_role, graph.current_task(), replaces=earlier)
-
+    switch_to = _booking_in(graph, business, contents, now_in, started.time())
     return CallPlan(
         system_prompt=role,
         greeting=business.greeting,
+        not_heard=lambda: farewell.content.not_heard,  # The graph moves it with the call.
         booking_flow=graph,
         observers=(hearing, goodbye),
         locale=default_locale,
-        instructions_in=booking_in if can_switch else None,
+        instructions_in=switch_to if len(contents) > 1 else None,
+        after_booking=lambda: farewell.after_booking,
     )
+
+
+def _booking_in(
+    graph: BookingGraph,
+    business: BusinessContext,
+    contents: Mapping[str, ConversationContent],
+    now_in: Callable[[str], datetime],
+    started_at: time,
+) -> Callable[[str], ModelInstructions]:
+    """Moves a booking call's content to another locale and says what the model is told in it."""
+
+    def booking_in(locale: str) -> ModelInstructions:
+        today = now_in(business.timezone).date()
+        localized_role = booking_prompt(contents[locale], business, today, started_at)
+        earlier = graph.given_tasks()  # Replaced in the conversation by the localized task.
+        graph.use_content(contents[locale], localized_role)
+        return ModelInstructions(localized_role, graph.current_task(), replaces=earlier)
+
+    return booking_in
 
 
 def _plan_without_booking(
@@ -107,14 +152,34 @@ def _plan_without_booking(
     content = contents[default_locale]
 
     def prompt_in(locale: str) -> ModelInstructions:
-        return ModelInstructions(contents[locale].system_prompt, task=None)
+        nonlocal content
+        content = contents[locale]
+        return ModelInstructions(content.system_prompt, task=None)
 
     return CallPlan(
         system_prompt=content.system_prompt,
         greeting=content.greeting,
+        not_heard=lambda: content.not_heard,
         booking_flow=None,
         locale=default_locale,
         instructions_in=prompt_in if len(contents) > 1 else None,
+    )
+
+
+def _farewell(
+    content: ConversationContent,
+    business: BusinessContext,
+    call_id: str,
+    goodbye: GoodbyeHearing,
+    answer_wait_secs: float,
+) -> Farewell:
+    return Farewell(
+        content=content,
+        business_name=business.name,
+        call_id=call_id,
+        watch=goodbye.arm,
+        voice_unanswered=goodbye.voice_unanswered,
+        answer_wait_secs=answer_wait_secs,
     )
 
 
@@ -126,10 +191,9 @@ def _booking_graph(
     role: str,
     backend: SchedulingBackend,
     recorder: CallTraceRecorder,
-    today: date,
+    today: Callable[[], date],
     hearing: LineHearing,
-    goodbye: GoodbyeHearing,
-    answer_wait_secs: float,
+    farewell: Farewell,
 ) -> BookingGraph:
     """The booking conversation of a call whose business was resolved, in `content`'s locale."""
     # Each request the conversation makes lands in the call's trace with how long it took.
@@ -157,13 +221,6 @@ def _booking_graph(
         content=content,
         role=role,
         greeting=business.greeting,
-        farewell=Farewell(
-            content=content,
-            business_name=business.name,
-            call_id=session.call_id,
-            watch=goodbye.arm,
-            voice_unanswered=goodbye.voice_unanswered,
-            answer_wait_secs=answer_wait_secs,
-        ),
+        farewell=farewell,
         on_read_back=hearing.arm,
     )

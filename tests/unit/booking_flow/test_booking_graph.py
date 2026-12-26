@@ -48,7 +48,7 @@ def _graph(call: GuardedCall) -> tuple[BookingGraph, BookingSteps]:
         guard=call.guard,
         content=CONTENT,
         weekly_hours=TWO_BUSINESSES.business("barbershop").weekly_hours,
-        today=MONDAY,
+        today=lambda: MONDAY,
         caller_words=lambda: EVERY_DAY_WORD,
     )
     graph = BookingGraph(

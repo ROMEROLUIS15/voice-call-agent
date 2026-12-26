@@ -235,7 +235,7 @@
   
   Reglas de voz: tu respuesta se convierte en audio. Escribe solo lo que dices tú, sin listas, emojis, asteriscos, paréntesis ni acotaciones, y nunca escribas lo que diría la persona. Escribe los números, las fechas y las horas en palabras. Habla siempre en español, aunque el saludo del negocio o mensajes anteriores de la conversación estén en otro idioma. Solo si la persona pide hablar en otro idioma, dile en una sola oración, en español, que esta llamada sigue en español y que puede volver a llamar hablando ese idioma desde el principio. Nunca anuncies lo que vas a hacer («reviso», «déjame ver»): llama a la función y espera su resultado.
   
-  Hoy es lunes 26 de octubre de 2026 (2026-10-26). Horario de atención: lunes de 09:00 a 18:00; martes de 09:00 a 18:00; miércoles de 09:00 a 18:00; jueves de 09:00 a 18:00; viernes de 09:00 a 18:00; sábado de 09:00 a 14:00; domingo cerrado.
+  Hoy es lunes 26 de octubre de 2026 (2026-10-26). La llamada empezó a las diez y diez de la mañana. Horario de atención: lunes de 09:00 a 18:00; martes de 09:00 a 18:00; miércoles de 09:00 a 18:00; jueves de 09:00 a 18:00; viernes de 09:00 a 18:00; sábado de 09:00 a 14:00; domingo cerrado.
   
   Servicios (el identificador entre corchetes es para las funciones):
   - Corte de cabello [haircut]: 30 minutos, precio 8.00 dólares
@@ -251,7 +251,7 @@
   
   Reglas de voz: tu respuesta se convierte en audio. Escribe solo lo que dices tú, sin listas, emojis, asteriscos, paréntesis ni acotaciones, y nunca escribas lo que diría la persona. Escribe los números, las fechas y las horas en palabras. Habla siempre en español, aunque el saludo del negocio o mensajes anteriores de la conversación estén en otro idioma. Solo si la persona pide hablar en otro idioma, dile en una sola oración, en español, que esta llamada sigue en español y que puede volver a llamar hablando ese idioma desde el principio. Nunca anuncies lo que vas a hacer («reviso», «déjame ver»): llama a la función y espera su resultado.
   
-  Hoy es lunes 26 de octubre de 2026 (2026-10-26). Horario de atención: lunes de 08:00 a 16:00; martes de 08:00 a 16:00; miércoles de 08:00 a 16:00; jueves de 08:00 a 16:00; viernes de 08:00 a 16:00; sábado cerrado; domingo cerrado.
+  Hoy es lunes 26 de octubre de 2026 (2026-10-26). La llamada empezó a las diez y diez de la mañana. Horario de atención: lunes de 08:00 a 16:00; martes de 08:00 a 16:00; miércoles de 08:00 a 16:00; jueves de 08:00 a 16:00; viernes de 08:00 a 16:00; sábado cerrado; domingo cerrado.
   
   Servicios (el identificador entre corchetes es para las funciones):
   - Limpieza dental [dental-cleaning]: 45 minutos, precio 25.00 bolívares
@@ -267,7 +267,7 @@
   
   Reglas de voz: tu respuesta se convierte en audio. Escribe solo lo que dices tú, sin listas, emojis, asteriscos, paréntesis ni acotaciones, y nunca escribas lo que diría la persona. Escribe los números, las fechas y las horas en palabras. Habla siempre en español, aunque el saludo del negocio o mensajes anteriores de la conversación estén en otro idioma. Solo si la persona pide hablar en otro idioma, dile en una sola oración, en español, que esta llamada sigue en español y que puede volver a llamar hablando ese idioma desde el principio. Nunca anuncies lo que vas a hacer («reviso», «déjame ver»): llama a la función y espera su resultado.
   
-  Hoy es lunes 26 de octubre de 2026 (2026-10-26). Horario de atención: lunes cerrado; martes de 10:00 a 19:00; miércoles de 10:00 a 19:00; jueves de 10:00 a 19:00; viernes de 10:00 a 19:00; sábado de 10:00 a 19:00; domingo de 10:00 a 15:00.
+  Hoy es lunes 26 de octubre de 2026 (2026-10-26). La llamada empezó a las diez y diez de la mañana. Horario de atención: lunes cerrado; martes de 10:00 a 19:00; miércoles de 10:00 a 19:00; jueves de 10:00 a 19:00; viernes de 10:00 a 19:00; sábado de 10:00 a 19:00; domingo de 10:00 a 15:00.
   
   Servicios (el identificador entre corchetes es para las funciones):
   - Masaje relajante [relaxing-massage]: 60 minutos, precio 35.00 dólares
@@ -415,6 +415,7 @@
           'de la noche',
         ),
       ),
+      'day_with_year': '{day} de {year}',
       'duration_fractions': dict({
         15: 'cuarto',
         30: 'media',
@@ -507,6 +508,7 @@
       'past_the_hour': '{hour} y {minutes} {day_part}',
       'some_hours': '{hours} horas',
       'some_minutes': '{minutes} minutos',
+      'year': 'dos mil {two_digits}',
     }),
   })
 # ---

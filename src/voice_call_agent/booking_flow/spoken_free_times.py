@@ -5,6 +5,8 @@ The code says them because the model, rewording the ranges, misstated where they
 practice call: what the caller hears comes from the starts the backend offered.
 """
 
+from datetime import date
+
 from voice_call_agent.booking_flow.booking_state import TimeChoice
 from voice_call_agent.booking_flow.free_ranges import (
     FreeRange,
@@ -69,7 +71,7 @@ def requested_for_model(content: ConversationContent, choice: TimeChoice) -> str
     )
 
 
-def free_times_said(content: ConversationContent, choice: TimeChoice) -> str:
+def free_times_said(content: ConversationContent, choice: TimeChoice, today: date) -> str:
     """What the caller hears: why the time asked for is not offered, then the free times closest
     to it, at most `MAX_SAID_RANGES`."""
     said = content.booking_flow.choices.said
@@ -81,7 +83,7 @@ def free_times_said(content: ConversationContent, choice: TimeChoice) -> str:
         joined += said.more
     return said.offer.format(
         reason=_said_reason(content, choice),
-        day=spoken_day(content, choice.day),
+        day=spoken_day(content, choice.day, today),
         times=joined,
     )
 

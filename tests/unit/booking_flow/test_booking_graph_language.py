@@ -28,7 +28,7 @@ def _graph(call: GuardedCall) -> BookingGraph:
         guard=call.guard,
         content=SPANISH,
         weekly_hours=business.weekly_hours,
-        today=MONDAY,
+        today=lambda: MONDAY,
         caller_words=lambda: ENGLISH_DAY_WORDS,
     )
     return BookingGraph(

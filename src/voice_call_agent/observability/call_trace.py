@@ -117,6 +117,8 @@ class CallTrace(BaseModel):
     services: ServiceVersions
     locked_locale: str | None = None
     """The caller's language the call was locked to on their first turn; `None` if never."""
+    detected_languages: dict[str, int] = Field(default_factory=dict)
+    """Final transcripts per language the speech-to-text detected in them."""
     greeting_ms: float | None
     turns: list[TurnLatency]
     caller_turns: int

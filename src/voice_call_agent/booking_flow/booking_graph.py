@@ -1,12 +1,10 @@
 """The booking conversation as a Pipecat Flows graph (ADR 0019), built per call from its business.
 
-Each node gives the model one task and only the functions that task needs. The code says the
-greeting, which day when a weekday and a date disagree, the free times, the question for the
-name, the read-back of the proposal and that it was booked, and routes on each function's outcome
-(`booking_steps`), as Pipecat's Flows examples route on a result field. Services and free starts
-are not enums in the function schemas: a provider that validates tool calls against the schema
-ends the turn on a value outside an enum and the agent falls silent (manifest §10). The code
-checks them instead (`unknown_service`, `not_offered`), and the model corrects itself.
+Each node gives the model one task and only its functions. The code says the greeting, which day,
+the free times, the name question, the read-back and the booking done, and routes on each
+function's outcome (`booking_steps`), as Pipecat's Flows examples route on a result field.
+Services and free starts are not enums in the schemas: a provider that validates them ends the
+turn on a value outside one, and the agent falls silent (manifest §10). The code checks them.
 """
 
 from collections.abc import Awaitable, Callable, Mapping
@@ -149,15 +147,15 @@ class BookingGraph:
         question = self._steps.day_question
         if question is None:  # Only reached after check_availability set it.
             return self._request()
-        said, other = question.said_date, question.weekday_date
+        said, other, today = question.said_date, question.weekday_date, self._steps.today()
         task = self._tasks.which_day.format(
-            said_day=spoken_day(self._content, said),
+            said_day=spoken_day(self._content, said, today),
             said_date=said.isoformat(),
-            weekday_day=spoken_day(self._content, other),
+            weekday_day=spoken_day(self._content, other, today),
             weekday_date=other.isoformat(),
         )
         node = _node(Step.WHICH_DAY, task, [self._check_availability()])
-        node["pre_actions"] = [say(which_day_question(self._content, said, other))]
+        node["pre_actions"] = [say(which_day_question(self._content, said, other, today))]
         node["respond_immediately"] = False
         return node
 
@@ -175,7 +173,7 @@ class BookingGraph:
             return self._request()
         task = self._tasks.choose_time.format(
             service_name=choice.service.name_in(self._content.locale),
-            day=spoken_day(self._content, choice.day),
+            day=spoken_day(self._content, choice.day, self._steps.today()),
             free_times=free_times_for_model(self._content, choice),
             requested=requested_for_model(self._content, choice),
         )
@@ -183,7 +181,7 @@ class BookingGraph:
             "select_start", properties(SelectStartArguments), self._steps.select_start
         )
         node = _node(Step.CHOOSE_TIME, task, [select, self._check_availability()])
-        node["pre_actions"] = [say(free_times_said(self._content, choice))]
+        node["pre_actions"] = [say(free_times_said(self._content, choice, self._steps.today()))]
         node["respond_immediately"] = False
         return node
 
@@ -194,7 +192,7 @@ class BookingGraph:
             return self._request()
         task = self._tasks.name.format(
             service_name=slot.service.name_in(self._content.locale),
-            day=spoken_day(self._content, slot.day),
+            day=spoken_day(self._content, slot.day, self._steps.today()),
             time=spoken_time(self._content, slot.start),
         )
         propose = self._function(
@@ -216,6 +214,7 @@ class BookingGraph:
             proposal.day,
             proposal.start,
             proposal.client_name,
+            self._steps.today(),
             [(w.service.name_in(self._content.locale), w.day) for w in self._steps.pending],
         )
         node = _node(
@@ -239,7 +238,8 @@ class BookingGraph:
         node = _node(Step.BOOKED, self._tasks.booked, [new, self._end_call()])
         booked = self._steps.booked
         if booked is not None:  # Always set on reaching this node; the guard keeps mypy honest.
-            node["pre_actions"] = [say(booking_done(self._content, booked.day, booked.start))]
+            said = booking_done(self._content, booked.day, booked.start, self._steps.today())
+            node["pre_actions"] = [say(said)]
             node["respond_immediately"] = False
         return node
 

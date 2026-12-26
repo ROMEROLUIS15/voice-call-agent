@@ -47,6 +47,9 @@ another_appointment = "Claro, ¿qué otra cita agendamos?"
 offer_way_out = "Parece que no estoy logrando agendar la cita por teléfono. Podemos intentarlo una vez más, o también se puede comunicar directamente con el negocio. ¿Qué hacemos?"
 # When the model said nothing: the caller is not left in silence.
 model_silent = "Perdón, no alcancé a responder. ¿Lo repetimos?"
+# When the caller's turn brought no words: a voice that was not transcribed, or silence. Not a
+# yes-or-no question: a "yes" to it at the confirmation would read as confirming the booking.
+not_heard = "Perdón, no se escuchó la respuesta. Otra vez, por favor."
 # The goodbyes; {business_name} is the call's business. A call ends only once one was heard whole.
 # After a booking, when the caller needs nothing else:
 goodbye_agreed = "Perfecto, gracias por llamar a {business_name}. Hasta luego."
@@ -112,6 +115,9 @@ day_numbers = [
     "veintiséis", "veintisiete", "veintiocho", "veintinueve", "treinta", "treinta y uno",
 ]
 day = "{weekday} {day} de {month}"
+# A day of another year than the current one, and how that year is said.
+day_with_year = "{day} de {year}"
+year = "dos mil {two_digits}"
 date = "{day} de {month}"
 # The hour on a 12-hour clock, with its article: index 0 is twelve.
 hours = [

@@ -168,8 +168,8 @@ def _expected_prompt(record: ConversationRecord, content: ConversationContent) -
     `content`'s locale."""
     if record.business is None:
         return content.system_prompt
-    today = HARNESS_NOW.astimezone(ZoneInfo(record.business.timezone)).date()
-    return booking_prompt(content, record.business, today)
+    now = HARNESS_NOW.astimezone(ZoneInfo(record.business.timezone))
+    return booking_prompt(content, record.business, now.date(), now.time())
 
 
 def test_the_conversation_level_covers_greeting_interruption_identity_and_booking() -> None:
