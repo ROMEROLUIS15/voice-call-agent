@@ -56,7 +56,7 @@ class ServiceSettings(BaseSettings):
     port: int = 8000
 
     deepgram_api_key: SecretStr
-    stt_model: str = "flux-general-multi"
+    stt_model: str = "flux-general-multi-v1.5"
     stt_eot_threshold: float = Field(default=0.8, ge=0.5, le=1.0)
     """Flux's end-of-turn confidence: higher waits longer before answering (manifest §10)."""
     stt_eot_timeout_ms: int = Field(default=2500, ge=500, le=10_000)

@@ -14,13 +14,16 @@ from voice_call_agent.settings.sections import SpeechSettings
 from voice_call_agent.settings.settings_errors import IncompleteSettingsError
 from voice_call_agent.speech_pipeline.spoken_text import SPOKEN_TEXT_TRANSFORMS
 
+_MULTILINGUAL_FLUX = "flux-general-multi"
+"""The unversioned name; the versions add a suffix (`flux-general-multi-v1.5`)."""
+
 
 def flux_stt_factory(
     settings: SpeechSettings, languages: Sequence[Language]
 ) -> Callable[[], STTService]:
     """Flux with built-in turn detection, hinted with every language a call may be in.
 
-    Non-English speech needs the multilingual model (`flux-general-multi`): `flux-general-en`
+    Non-English speech needs the multilingual model (`flux-general-multi-v1.5`): `flux-general-en`
     only understands English and rejects `language_hint`. Each final transcript carries the
     language Flux detected; the call locks its own on the caller's first turn
     (`flux_language_lock`). `eot_threshold` is the confidence Flux
@@ -36,7 +39,7 @@ def flux_stt_factory(
     api_key = settings.deepgram_api_key.get_secret_value()
 
     def create() -> STTService:
-        return DeepgramFluxSTTService(
+        stt = DeepgramFluxSTTService(
             api_key=api_key,
             enable_eager_end_of_turn=settings.eager_eot_threshold is not None,
             settings=DeepgramFluxSTTService.Settings(
@@ -47,6 +50,11 @@ def flux_stt_factory(
                 eager_eot_threshold=settings.eager_eot_threshold,
             ),
         )
+        if settings.stt_model.startswith(_MULTILINGUAL_FLUX):
+            # Pipecat 1.14 sends the language hints only to the model named here, the unversioned
+            # one; a versioned one would lose them on the connection and on the language lock.
+            stt._MULTILINGUAL_MODEL = settings.stt_model
+        return stt
 
     return create
 
