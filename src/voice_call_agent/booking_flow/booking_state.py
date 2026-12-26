@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import date, time
 
 from voice_call_agent.scheduling_backend.scheduling_models import OpeningHours, ServiceOffering
+from voice_call_agent.write_guards.booking_guard import Proposed
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,14 @@ class PendingRequest:
     day: date
     start: time | None
     client_name: str | None
+
+
+def renamed(proposal: Proposed | None, slot: Slot | None, locale: str) -> Proposed | None:
+    """The pending proposal with its service named as a call in `locale` says it: the call's
+    language can change between the proposal and the caller's yes. What is booked does not."""
+    if proposal is None or slot is None:
+        return proposal
+    return proposal.model_copy(update={"service_name": slot.service.name_in(locale)})
 
 
 def joins_the_request(

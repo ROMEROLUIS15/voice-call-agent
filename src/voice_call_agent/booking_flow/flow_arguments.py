@@ -107,3 +107,13 @@ class ProposeBookingArguments(_Arguments):
     client_name: ClientName = Field(
         description="The first and last name of the person the appointment is for."
     )
+
+
+class ChangeLanguageArguments(_Arguments):
+    """The language the caller asked to speak. A string, not an enum, for the reason above."""
+
+    language: str = Field(
+        min_length=2,
+        max_length=20,
+        description="The two-letter code of the language the caller asked for: es, en, fr…",
+    )

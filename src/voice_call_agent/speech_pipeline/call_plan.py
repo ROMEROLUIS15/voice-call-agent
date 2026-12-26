@@ -48,6 +48,9 @@ class CallPlan:
     instructions_in: Callable[[str], ModelInstructions] | None = None
     """Moves the call's content to another locale and says what the model is told in it;
     `None` when only one locale is loaded and the call cannot switch."""
+    unsupported_language: Callable[[], str] = lambda: ""
+    """What a call without a booking flow says to a caller who asks for a language the agent
+    does not speak, in the call's language at that moment."""
     after_booking: Callable[[], bool] = lambda: False
     """Whether the call is on a step where a silent caller gets the goodbye instead."""
 
@@ -113,7 +116,7 @@ def plan_call(
         hearing=hearing,
         farewell=farewell,
     )
-    switch_to = _booking_in(graph, business, contents, now_in, started.time())
+    switch_to = _booking_in(graph, business, contents, now_in, started.time(), hearing)
     return CallPlan(
         system_prompt=role,
         greeting=business.greeting,
@@ -132,14 +135,17 @@ def _booking_in(
     contents: Mapping[str, ConversationContent],
     now_in: Callable[[str], datetime],
     started_at: time,
+    hearing: LineHearing,
 ) -> Callable[[str], ModelInstructions]:
-    """Moves a booking call's content to another locale and says what the model is told in it."""
+    """Moves a booking call's content to another locale and says what the model is told in it. A
+    proposal read back before is read back again in the new one before a yes books it."""
 
     def booking_in(locale: str) -> ModelInstructions:
         today = now_in(business.timezone).date()
         localized_role = booking_prompt(contents[locale], business, today, started_at)
         earlier = graph.given_tasks()  # Replaced in the conversation by the localized task.
         graph.use_content(contents[locale], localized_role)
+        hearing.language_changed()
         return ModelInstructions(localized_role, graph.current_task(), replaces=earlier)
 
     return booking_in
@@ -160,6 +166,7 @@ def _plan_without_booking(
         system_prompt=content.system_prompt,
         greeting=content.greeting,
         not_heard=lambda: content.not_heard,
+        unsupported_language=lambda: content.language_unsupported,
         booking_flow=None,
         locale=default_locale,
         instructions_in=prompt_in if len(contents) > 1 else None,

@@ -1,7 +1,7 @@
 """A connected booking call at the practice barbershop, driven line by line."""
 
 import asyncio
-from collections.abc import AsyncIterator, Callable, Collection
+from collections.abc import AsyncIterator, Callable, Collection, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from functools import partial
@@ -22,7 +22,10 @@ from evals.golden_cases import load_golden_dataset
 from tests.call_trace_factory import SERVICES
 from tests.practice_catalogs import barbershop_phone_call, schedule
 from voice_call_agent.call_session.business_resolution import BusinessResolved
-from voice_call_agent.conversation_content.content_loader import load_conversation_content
+from voice_call_agent.conversation_content.content_loader import (
+    ConversationContent,
+    load_conversation_content,
+)
 from voice_call_agent.observability.call_trace import CallTrace
 from voice_call_agent.observability.cost_estimation import load_price_table
 from voice_call_agent.speech_pipeline.audio_format import AudioFormat
@@ -42,7 +45,7 @@ async def until(condition: Callable[[], bool]) -> None:
             await asyncio.sleep(0.01)
 
 
-class _Traces:
+class RecordingTraces:
     def __init__(self) -> None:
         self.records: list[CallTrace] = []
 
@@ -56,7 +59,7 @@ class BookingCall:
     stt: ScriptedSpeechToText
     tts: RecordingTextToSpeech
     transport: LoopbackTransport
-    traces: _Traces
+    traces: RecordingTraces
     close_call: AsyncMock
     business: str
     turns: list[str]
@@ -95,18 +98,18 @@ class BookingCall:
 
         await until(finished)
 
-    async def says(self, text: str) -> None:
+    async def says(self, text: str, detected: Language | None = None) -> None:
         """One caller turn, after whatever the agent is saying."""
         await until(lambda: not self.transport.output().speaking)
         self._heard_before = self.transport.output().speech_starts
-        await self.stt.caller_says(text)
+        await self.stt.caller_says(text, detected)
 
-    async def says_over_the_next_line(self, text: str) -> None:
+    async def says_over_the_next_line(self, text: str, detected: Language | None = None) -> None:
         """The caller speaks as soon as the agent starts its next line."""
         output = self.transport.output()
         await until(partial(_started_after, output, self._heard_before))
         self._heard_before = output.speech_starts
-        await self.stt.caller_says(text)
+        await self.stt.caller_says(text, detected)
 
     async def makes_noise_over_the_next_line(self) -> None:
         """The service's VAD hears a voice as the agent starts its next line, and the
@@ -147,9 +150,14 @@ async def a_booking_call(
     model: type[ScriptedLanguageModel] = ScriptedLanguageModel,
     answers_after_s: float = 0.0,
     asks_nothing: Collection[str] = ("¿Hasta qué hora atienden mañana?",),
+    contents: dict[str, ConversationContent] | None = None,
+    locale: str = "es",
+    asks_for: Mapping[str, str] | None = None,
 ) -> AsyncIterator[BookingCall]:
+    """`contents` are the locales the call may move to; `locale` is the one the caller's words
+    for the day are in."""
     case = next(case for case in load_golden_dataset() if case.id == _CASE)
-    practice, traces = schedule(), _Traces()
+    practice, traces = schedule(), RecordingTraces()
     close_call = AsyncMock(wraps=practice.close_call)
     practice.close_call = close_call  # type: ignore[method-assign]  # Records the closing.
     session = barbershop_phone_call("CA-goodbye")
@@ -164,11 +172,13 @@ async def a_booking_call(
             case.expected.tool_call,
             answers_after_s=answers_after_s,
             asks_nothing=asks_nothing,
+            locale=locale,
+            asks_for=asks_for,
         )
 
     runner = PipecatConversationRunner(
         factories=scripted_factories(stt, tts, create),
-        contents={"es": load_conversation_content()},
+        contents=contents or {"es": load_conversation_content()},
         services=SERVICES,
         prices=load_price_table(),
         trace_sinks=[traces],

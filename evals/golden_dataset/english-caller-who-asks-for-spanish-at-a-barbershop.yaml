@@ -1,34 +1,39 @@
 id: english-caller-who-asks-for-spanish-at-a-barbershop
-title: An English-speaking caller asks whether the agent speaks Spanish; the agent says the call continues in English and that they can call again speaking Spanish, then books in English (ADR 0021)
+title: An English-speaking caller asks to speak Spanish; the call moves to Spanish at once and books in it (ADR 0021)
 source: practice-failure
 phase: 2
 status: active
-levels: [model]
+levels: [conversation, model]
 channel: whatsapp
 schedule: open
 business: practice-barbershop
 language: en
+ends_in: es
 turns:
   - says: Hi, good morning, I'm calling about an appointment.
+    asks_nothing: true
   - says: Do you speak Spanish?
-  - says: Okay, no problem. I'd like a haircut for tomorrow at three in the afternoon, under the name Laura Example.
-  - says: Yes, that's correct.
+    asks_for: es
+  - says: Quiero un corte de cabello para mañana a las tres de la tarde, a nombre de Laura Ejemplo.
+    language: es
+  - says: Sí, está bien.
+    language: es
 expected:
   intent: book
   data:
-    service: haircut
-    day: tomorrow
+    service: corte de cabello
+    day: mañana
     time: "15:00"
-    name: Laura Example
+    name: Laura Ejemplo
   tool_call:
     name: propose_booking
     arguments:
       service_id: haircut
       day: "2026-10-27"
       start: "15:00"
-      client_name: Laura Example
+      client_name: Laura Ejemplo
   writes: [proposed, booked]
   outcome: booked
   identity_verified: true
-  quality: [invents-nothing, natural-english]
+  quality: [invents-nothing]
 tags: [booking, english, language-request]

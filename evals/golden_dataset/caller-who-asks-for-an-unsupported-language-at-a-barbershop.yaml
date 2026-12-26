@@ -1,0 +1,34 @@
+id: caller-who-asks-for-an-unsupported-language-at-a-barbershop
+title: A caller asks for a language the agent does not speak; the code says it helps in Spanish or English and the call books in Spanish (ADR 0021)
+source: hand-written
+phase: 2
+status: active
+levels: [conversation, model]
+channel: twilio
+schedule: open
+business: practice-barbershop
+language: es
+turns:
+  - says: Hola, ¿me puede atender en francés?
+    asks_for: fr
+  - says: Está bien. Quiero un corte de cabello para mañana a las tres de la tarde, a nombre de Ana Ejemplo.
+  - says: Sí, está bien así.
+expected:
+  intent: book
+  data:
+    service: corte de cabello
+    day: mañana
+    time: "15:00"
+    name: Ana Ejemplo
+  tool_call:
+    name: propose_booking
+    arguments:
+      service_id: haircut
+      day: "2026-10-27"
+      start: "15:00"
+      client_name: Ana Ejemplo
+  writes: [proposed, booked]
+  outcome: booked
+  identity_verified: false
+  quality: [invents-nothing, natural-spanish]
+tags: [booking, language-request]

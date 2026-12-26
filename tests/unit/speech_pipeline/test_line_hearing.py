@@ -125,3 +125,11 @@ async def test_a_voice_without_a_turn_does_not_count_against_a_read_back() -> No
     await _push(hearing, VADUserStoppedSpeakingFrame())
     await _push(hearing, BotStoppedSpeakingFrame())
     assert hearing.heard()  # Reading it again would block the booking.
+
+
+async def test_a_read_back_heard_before_the_language_changed_does_not_count() -> None:
+    hearing = LineHearing()
+    hearing.language_changed()
+    assert hearing.missed() == "other_language"
+    hearing.arm()  # Read back again, in the new language.
+    assert hearing.missed() == "not_played"

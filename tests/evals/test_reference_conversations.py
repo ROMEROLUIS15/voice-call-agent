@@ -52,8 +52,9 @@ async def test_reference_conversation(case: GoldenCase) -> None:
             ScriptedLanguageModel(
                 system_prompt,
                 case.expected.tool_call,
-                locale=case.language,
+                locale=case.final_language,
                 asks_nothing=_greetings(case),
+                asks_for=_requests(case),
             )
         )
         return models[-1]
@@ -70,10 +71,11 @@ async def test_reference_conversation(case: GoldenCase) -> None:
     greeting = record.business.greeting if record.business else CONTENT.greeting
     assert conversation_failures(case, record, greeting) == []
     [model] = models
-    said = CONTENTS[case.language]
-    # The call starts in Spanish; the caller's first turn locks theirs, and the model is told
-    # the prompt in it from then on (ADR 0021); a caller who never speaks locks nothing.
-    assert record.trace.locked_locale == (case.language if case.turns else None)
+    said = CONTENTS[case.final_language]
+    # The call starts in Spanish; the caller's first turn locks theirs, which a request or two
+    # turns in the other one move, and the model is told the prompt in it from then on (ADR
+    # 0021); a caller who never speaks locks nothing.
+    assert record.trace.locked_locale == (case.final_language if case.turns else None)
     assert model.system_prompt == _expected_prompt(record, CONTENT)
     assert record.system_prompt == _expected_prompt(record, said)
     # The model hears every caller turn, in order, whatever the agent was saying.
@@ -113,14 +115,18 @@ def _assert_the_transcript_is_in_order(case: GoldenCase, record: ConversationRec
 def _assert_the_model_is_told_its_task_only_in_the_callers_language(
     case: GoldenCase, record: ConversationRecord, model: ScriptedLanguageModel
 ) -> None:
-    """A call moved to the caller's language replaces the task given in the earlier one, in
-    place, and keeps the greeting said in it (ADR 0021): no instruction in the earlier language
-    is left for the model to follow."""
-    if record.business is None or case.language == DEFAULT_LOCALE or not case.turns:
+    """A call moved to another language replaces the task given in the earlier one, in place,
+    and keeps the greeting said in it (ADR 0021): no instruction in the earlier language is left
+    for the model to follow."""
+    moved = case.final_language != DEFAULT_LOCALE or case.language != DEFAULT_LOCALE
+    if record.business is None or not moved or not case.turns:
         return
     told = [message.get("content") for message in model.messages if message["role"] == "developer"]
-    assert CONTENT.booking_flow.tasks.request not in told
-    assert CONTENTS[case.language].booking_flow.tasks.request in told
+    final = CONTENTS[case.final_language].booking_flow.tasks
+    [other] = [content for locale, content in CONTENTS.items() if locale != case.final_language]
+    assert other.booking_flow.tasks.request not in told
+    if not _requests(case):  # A request leaves the step's task, whichever step that is.
+        assert final.request in told
     said = [message.get("content") for message in model.messages if message["role"] == "assistant"]
     assert record.business.greeting in said
 
@@ -153,9 +159,19 @@ def _functions(case: GoldenCase) -> list[str]:
     In a case where the agent ends the call, the last turn needs nothing more: `end_call`."""
     checks = 2 if case.expected.day_asked else 1
     ends = 1 if case.expected.agent_ends_call else 0
-    asking = len(case.turns) - len(_greetings(case)) - ends
+    asking = len(case.turns) - len(_greetings(case)) - len(_requests(case)) - ends
     confirms = [BOOKING_SEQUENCE[1]] * (asking - checks)
-    return [BOOKING_SEQUENCE[0]] * checks + confirms + ["end_call"] * ends
+    functions = [BOOKING_SEQUENCE[0]] * checks + confirms + ["end_call"] * ends
+    answering = [turn for turn in case.turns if not turn.asks_nothing]
+    for index, turn in enumerate(answering):
+        if turn.asks_for is not None:
+            functions.insert(index, "change_language")
+    return functions
+
+
+def _requests(case: GoldenCase) -> dict[str, str]:
+    """What the caller says that asks to speak a language, and that language."""
+    return {turn.says: turn.asks_for for turn in case.turns if turn.asks_for is not None}
 
 
 def _greetings(case: GoldenCase) -> list[str]:
@@ -195,8 +211,9 @@ async def test_a_line_said_with_a_function_call_does_not_end_the_turn(case: Gold
                 case.expected.tool_call,
                 says_before_calls="Perfecto, reviso.",
                 answers_after_s=0.3,
-                locale=case.language,
+                locale=case.final_language,
                 asks_nothing=_greetings(case),
+                asks_for=_requests(case),
             )
         )
         return models[-1]
@@ -210,7 +227,9 @@ async def test_a_line_said_with_a_function_call_does_not_end_the_turn(case: Gold
 
     [model] = models
     assert model.caller_messages == [turn.says for turn in case.turns]
-    tools = [call.name for turn in record.turns for call in turn.tool_calls]
+    every = [call.name for turn in record.turns for call in turn.tool_calls]
+    tools = [name for name in every if name != "change_language"]
+    assert len(every) - len(tools) == len(_requests(case))
     # A caller who barges in may land on the line said with the call or on the read-back after
     # it; over the read-back, the "sí" books nothing and the next answer confirms again.
     checks = 2 if case.expected.day_asked else 1
@@ -218,7 +237,11 @@ async def test_a_line_said_with_a_function_call_does_not_end_the_turn(case: Gold
     confirmations = tools[checks : len(tools) - ends]
     assert tools[len(tools) - ends :] == ["end_call"] * ends
     assert tools[:checks] == [BOOKING_SEQUENCE[0]] * checks
-    assert 1 <= len(confirmations) <= len(case.turns) - len(_greetings(case)) - checks - ends
+    assert (
+        1
+        <= len(confirmations)
+        <= len(case.turns) - len(_greetings(case)) - len(_requests(case)) - checks - ends
+    )
     assert record.agent_ended_call == bool(case.expected.agent_ends_call)
     assert set(confirmations) == {BOOKING_SEQUENCE[1]}
     assert record.trace.outcome == case.expected.outcome

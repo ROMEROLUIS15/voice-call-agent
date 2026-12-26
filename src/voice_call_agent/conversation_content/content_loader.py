@@ -203,6 +203,11 @@ class ConversationContent(BaseModel):
     another_appointment: str  # A caller already booked wants another appointment.
     model_silent: str  # What the code says when the model said nothing.
     not_heard: str  # What the code says when the caller's turn brought no words.
+    # A caller who asks for a language: the line of a step without one, after a booking, and
+    # when the agent does not speak it.
+    language_changed: str
+    anything_else: str
+    language_unsupported: str
     # The goodbyes take `{business_name}`: after a booking whose caller needs nothing else, then
     # after the way out or when the caller says nothing.
     goodbye_agreed: str
@@ -243,6 +248,9 @@ class _Phrases(BaseModel):
     offer_way_out: str
     model_silent: str
     not_heard: str
+    language_changed: str
+    anything_else: str
+    language_unsupported: str
     goodbye_agreed: str
     goodbye: str
     last_goodbye: str

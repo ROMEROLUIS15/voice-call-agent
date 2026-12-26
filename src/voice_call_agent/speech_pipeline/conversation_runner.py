@@ -4,17 +4,13 @@ This module does not know which channel the call came from (INV-8): it receives 
 transport already built by `call_transports/`, the `CallSession` and that transport's audio format.
 """
 
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
-from functools import partial
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
-from pipecat.flows import FlowManager
-from pipecat.frames.frames import TTSSpeakFrame
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.aggregators.llm_context import LLMContext
-from pipecat.services.llm_service import LLMService
 from pipecat.transports.base_transport import BaseTransport
 from pipecat.workers.runner import WorkerRunner
 
@@ -46,16 +42,11 @@ from voice_call_agent.speech_pipeline.audio_format import AudioFormat
 from voice_call_agent.speech_pipeline.call_ending import (
     SILENCE_LIMIT_SECS,
     report_silence_limit,
-    say_goodbye_when_unanswered,
     start_on_connect_and_stop_on_hang_up,
 )
 from voice_call_agent.speech_pipeline.call_plan import CallPlan, LastSystemPrompt, plan_call
-from voice_call_agent.speech_pipeline.language_lock import (
-    LanguageLock,
-    language_switch,
-)
+from voice_call_agent.speech_pipeline.conversation_start import conversation_start, lock_for
 from voice_call_agent.speech_pipeline.pipeline_assembly import (
-    AssembledPipeline,
     SpeechServiceFactories,
     assemble_speech_pipeline,
 )
@@ -166,7 +157,7 @@ class PipecatConversationRunner:
         plan: CallPlan,
         conversation: LLMContext,
     ) -> None:
-        lock = _language_lock(plan, self._factories, tuple(self._contents), recorder)
+        lock = lock_for(plan, self._factories, tuple(self._contents), recorder)
         assembled = await assemble_speech_pipeline(
             transport,
             self._factories,
@@ -194,7 +185,7 @@ class PipecatConversationRunner:
         )
         # Signals belong to the HTTP server, which drains calls before stopping.
         runner = WorkerRunner(handle_sigint=False, handle_sigterm=False)
-        start = _conversation_start(plan, assembled, worker, transport, recorder)
+        start = conversation_start(plan, assembled, worker, transport, recorder, conversation, lock)
         report_silence_limit(worker)
         start_on_connect_and_stop_on_hang_up(transport, runner, start)
         await runner.add_workers(worker)
@@ -216,68 +207,3 @@ class PipecatConversationRunner:
                 else ErrorCode.SCHEDULING_BACKEND_REJECTED,
                 error=error,
             )
-
-
-def _language_lock(
-    plan: CallPlan,
-    factories: SpeechServiceFactories,
-    locales: Sequence[str],
-    recorder: CallTraceRecorder,
-) -> LanguageLock | None:
-    """The lock of a call that can move to the caller's language; `None` for one that cannot
-    (one locale loaded, or speech services without settings per locale)."""
-    tts_for, stt_for = factories.tts_settings_for, factories.stt_settings_for
-    if plan.instructions_in is None or tts_for is None or stt_for is None:
-        return None
-    switch = language_switch(
-        instructions_in=plan.instructions_in,
-        tts_settings_for=tts_for,
-        stt_settings_for=stt_for,
-        on_locked=recorder.record_locked_locale,
-    )
-    return LanguageLock(locale=plan.locale, supported=locales, switch=switch)
-
-
-class FlowNeedsALanguageModelError(TypeError):
-    """The language model factory built a service that cannot call functions."""
-
-
-def _conversation_start(
-    plan: CallPlan,
-    assembled: AssembledPipeline,
-    worker: PipelineWorker,
-    transport: BaseTransport,
-    recorder: CallTraceRecorder,
-) -> Callable[[], Awaitable[None]]:
-    """What happens when the caller connects: the booking flow's first node, which says the
-    business's greeting, or the generic greeting of a call that books nothing."""
-    if plan.booking_flow is None:
-        greeting = plan.greeting
-
-        async def greet() -> None:
-            await worker.queue_frames([TTSSpeakFrame(greeting)])
-
-        return greet
-    if not isinstance(assembled.language_model, LLMService):
-        raise FlowNeedsALanguageModelError(type(assembled.language_model).__name__)
-    flows = FlowManager(
-        worker=worker,
-        llm=assembled.language_model,
-        context_aggregator=assembled.context_aggregator,
-        transport=transport,
-    )
-    graph = plan.booking_flow
-    unanswered = partial(graph.unanswered, flows)
-    say_goodbye_when_unanswered(assembled.context_aggregator.user(), unanswered)
-    initial_node = graph.initial_node()
-
-    async def model_replied(said_something: bool) -> None:
-        await graph.model_replied(flows, said_something=said_something)
-
-    # A response that said nothing is answered by the code, not left as silence.
-    recorder.on_model_reply(model_replied)
-
-    async def start_flow() -> None:
-        await flows.initialize(initial_node)
-
-    return start_flow

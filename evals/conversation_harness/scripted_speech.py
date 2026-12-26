@@ -67,12 +67,13 @@ class ScriptedSpeechToText(STTService):
     async def run_stt(self, audio: bytes) -> AsyncGenerator[Frame | None, None]:
         yield None  # No caller audio is sent in a reference conversation.
 
-    async def caller_says(self, text: str) -> None:
+    async def caller_says(self, text: str, detected: Language | None = None) -> None:
         """One whole caller turn, in the order Flux and the local VAD produce it.
 
         The caller speaks for a while between the start and the end of the turn: the
         interruption the start causes must land before the end, as on a call, or it would
-        discard the turn's latency measurement.
+        discard the turn's latency measurement. `detected` is the language the transcript says,
+        when it is not the one the caller was built with.
         """
         await self.broadcast_frame(VADUserStartedSpeakingFrame)
         await self.broadcast_frame(ProposedUserStartedSpeakingFrame)
@@ -80,7 +81,11 @@ class ScriptedSpeechToText(STTService):
         await self.broadcast_frame(VADUserStoppedSpeakingFrame)
         await self.push_frame(
             TranscriptionFrame(
-                text, CALLER_ID, time_now_iso8601(), language=self._language, finalized=True
+                text,
+                CALLER_ID,
+                time_now_iso8601(),
+                language=detected or self._language,
+                finalized=True,
             )
         )
         await self.broadcast_frame(ProposedUserStoppedSpeakingFrame)

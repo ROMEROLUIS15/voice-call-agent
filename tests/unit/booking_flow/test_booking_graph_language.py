@@ -1,8 +1,10 @@
 """The booking graph switched to the caller's language: every node built after the switch, and
 every line the code says, comes from the new locale's content (bilingual calls)."""
 
-from datetime import timedelta
-from typing import Any
+from collections.abc import Callable
+from datetime import date, timedelta
+from functools import partial
+from typing import Any, cast
 
 from pipecat.flows import FlowManager, FlowsFunctionSchema, NodeConfig
 
@@ -13,18 +15,21 @@ from voice_call_agent.booking_flow.booking_steps import BookingSteps
 from voice_call_agent.booking_flow.farewell import ANSWER_WAIT_SECS, Farewell
 from voice_call_agent.booking_flow.step_outcomes import Step
 from voice_call_agent.conversation_content.content_loader import load_conversation_content
+from voice_call_agent.practice_schedule.in_memory_schedule import InMemorySchedule
+from voice_call_agent.scheduling_backend.scheduling_models import AvailabilityResult
+from voice_call_agent.scheduling_backend.scheduling_port import SchedulingBackend
 
 SPANISH, ENGLISH = load_conversation_content("es"), load_conversation_content("en")
 _BRIEFING = ENGLISH.booking_briefing
 ENGLISH_DAY_WORDS = " ".join([*_BRIEFING.weekdays, *(str(number) for number in range(1, 32))])
 
 
-def _graph(call: GuardedCall) -> BookingGraph:
+def _graph(call: GuardedCall, backend: SchedulingBackend | None = None) -> BookingGraph:
     business = TWO_BUSINESSES.business("barbershop")
     steps = BookingSteps(
         call_id=CALL_ID,
         catalog=business.services,
-        backend=call.backend,
+        backend=backend or call.backend,
         guard=call.guard,
         content=SPANISH,
         weekly_hours=business.weekly_hours,
@@ -153,3 +158,46 @@ async def test_a_spanish_call_keeps_the_spanish_names_of_services_with_an_englis
     result, confirm = await _run(check, service_id="haircut", client_name="Ana Ejemplo", **said)
     assert result["service"] == "Corte" and confirm is not None
     assert _said(confirm)[0].startswith("Para confirmar: Corte, el martes")
+
+
+async def test_a_switch_at_the_confirm_step_keeps_the_proposal_and_names_it_anew() -> None:
+    call = await guarded_call()
+    graph = _graph(call)
+    check = _functions(graph.initial_node())["check_availability"]
+    said = {"day_number": TUESDAY.day, "start": "11:00"}
+    _, confirm = await _run(check, service_id="haircut", client_name="Ana Example", **said)
+    assert confirm is not None and confirm.get("name") == Step.CONFIRM.value
+    graph.use_content(ENGLISH, "role")
+    assert graph.current_task() == ENGLISH.booking_flow.tasks.confirm
+    assert await call.backend.upcoming_appointments(CALL_ID) == []  # The switch writes nothing.
+    again = graph.node(Step.CONFIRM)  # Read back anew, were the last one spoken over.
+    assert _said(again)[0].startswith("To confirm: Haircut, on Tuesday")
+    call.caller_speaks()
+    result, _ = await _run(_functions(again)["confirm_booking"])
+    assert result["status"] == "booked"
+    assert len(await call.backend.upcoming_appointments(CALL_ID)) == 1
+
+
+async def test_a_switch_while_a_function_runs_moves_its_result_to_the_new_language() -> None:
+    switch: list[Callable[[], None]] = []
+
+    class _SwitchingBackend:
+        def __init__(self, practice: InMemorySchedule) -> None:
+            self._practice = practice
+
+        def __getattr__(self, name: str) -> Any:  # Any: the port's other methods, untouched.
+            return getattr(self._practice, name)
+
+        async def availability(
+            self, call_id: str, service_id: str, day: date
+        ) -> AvailabilityResult:
+            switch[0]()  # The caller's turn lands while the backend is being read.
+            return await self._practice.availability(call_id, service_id, day)
+
+    call = await guarded_call()
+    graph = _graph(call, backend=cast(SchedulingBackend, _SwitchingBackend(call.backend)))
+    switch.append(partial(graph.use_content, ENGLISH, "role"))
+    check = _functions(graph.initial_node())["check_availability"]
+    _, choose = await _run(check, service_id="haircut", day_number=TUESDAY.day)
+    assert choose is not None and _task(choose).startswith("Your task now")
+    assert _said(choose)[0].startswith("On Tuesday")

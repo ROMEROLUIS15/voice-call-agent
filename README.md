@@ -100,9 +100,16 @@ sequenceDiagram
    each service named by the English name its business entered (`name_en`), or by its own name
    when it entered none. The
    speech-to-text, hinted with Spanish and English until then, is locked to the caller's
-   language. The call stays in that language: a caller who asks for the other one hears that
-   this call continues in it and that they can call again speaking the other language. The trace
-   records the locked language; a transcript without one is `CALLER_LANGUAGE_NOT_DETECTED`.
+   language. The call can still change, in two ways. A wrong lock is corrected by two turns in
+   a row of three words or more in the other language. And a caller who asks for the other
+   language ("Can we speak English?") gets it at once (`booking_flow/language_request.py`): the
+   code goes on from the same step, keeping what was chosen; at the confirmation it reads the
+   proposal back again and waits for a new yes, and a booking already made is not said again. A
+   caller who asks for any other language hears that the agent can help in Spanish or English.
+   The trace records the locked language; each change is `CALL_LANGUAGE_CHANGED`, and a
+   transcript without a language is `CALLER_LANGUAGE_NOT_DETECTED`. Whether the speech-to-text,
+   hinted with one language, still detects the other well enough for the correction is not yet
+   measured on real calls.
    A caller who is not transcribed is asked again ("Perdón, no se escuchó la respuesta. Otra
    vez, por favor."): 2.5 s after a voice the service's own detector heard that opened no turn,
    or after 8 s of silence; never while a voice goes on, at most twice in a row without a word,
@@ -335,8 +342,9 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   └── call_supervisor.py             #   lifetime of the calls in progress
 │   ├── speech_pipeline/                   # the Pipecat pipeline, shared by every channel
 │   │   ├── pipeline_assembly.py           #   transport → STT → LLM → TTS → transport
-│   │   ├── language_lock.py               #   locks the call's language on the caller's first turn
+│   │   ├── language_lock.py               #   locks the call's language on the first turn, moves it later
 │   │   ├── conversation_runner.py         #   one call from greeting to hang-up, with its trace
+│   │   ├── conversation_start.py          #   the flow or greeting that starts, and the language change
 │   │   ├── call_plan.py                   #   what a call says and can do: prompt, greeting, booking flow
 │   │   ├── call_ending.py                 #   silence limit, unanswered goodbye, caller's hang-up
 │   │   ├── unheard_caller.py              #   asks again a caller whose turn brought no words
@@ -349,6 +357,8 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── booking_steps.py               #   the booking functions over the backend and the write guard
 │   │   ├── booking_state.py               #   what a call holds while it books; which service waits for which
 │   │   ├── step_outcomes.py               #   what a step reports: next node and the model's result
+│   │   ├── node_functions.py              #   how a node and its functions are built
+│   │   ├── language_request.py            #   a caller who asks for the other language
 │   │   ├── flow_arguments.py              #   each function's arguments, validated by the code
 │   │   ├── function_schemas.py            #   the functions as the model receives them
 │   │   ├── requested_day.py               #   the day asked for, worked out from the caller's words
