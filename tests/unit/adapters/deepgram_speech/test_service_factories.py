@@ -1,6 +1,7 @@
 import asyncio
 import json
-from typing import cast
+from typing import Any, cast
+from urllib.parse import parse_qs
 
 import pytest
 from pipecat.frames.frames import TTSSpeakFrame
@@ -26,7 +27,7 @@ from voice_call_agent.settings.settings_errors import IncompleteSettingsError
 
 SETTINGS = SpeechSettings(
     deepgram_api_key=SecretStr("key"),
-    stt_model="flux-general-multi",
+    stt_model="flux-general-multi-v1.5",
     eot_threshold=0.8,
     eot_timeout_ms=2500,
     tts_voice="aura-2-selena-es",
@@ -40,10 +41,43 @@ def test_flux_uses_the_multilingual_model_hinted_with_every_supported_language()
     stt = flux_stt_factory(SETTINGS, BOTH)()
     assert isinstance(stt, DeepgramFluxSTTService)
     stt_settings = cast(DeepgramFluxSTTSettings, stt._settings)
-    assert stt_settings.model == "flux-general-multi"
+    assert stt_settings.model == "flux-general-multi-v1.5"
     assert stt_settings.language_hints == [Language.ES, Language.EN]
     assert stt_settings.eot_threshold == 0.8
     assert stt_settings.eot_timeout_ms == 2500
+
+
+@pytest.mark.parametrize(
+    "model", ["flux-general-multi", "flux-general-multi-v1.0", "flux-general-multi-v1.5"]
+)
+async def test_every_multilingual_flux_version_is_sent_the_language_hints(
+    model: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pipecat 1.14 only knows the unversioned name and drops the hints of the others, on the
+    connection and when the call is locked to a language."""
+    stt = flux_stt_factory(SETTINGS.model_copy(update={"stt_model": model}), BOTH)()
+    assert isinstance(stt, DeepgramFluxSTTService)
+    query = parse_qs(stt._build_query_string())
+    assert query["model"] == [model]
+    assert query["language_hint"] == ["es", "en"]
+
+    sent: list[dict[str, Any]] = []
+
+    async def send(message: dict[str, Any]) -> None:
+        sent.append(message)
+
+    monkeypatch.setattr(stt, "_transport_send_json", send)
+    locked = cast(DeepgramFluxSTTSettings, flux_language_lock("en"))
+    cast(DeepgramFluxSTTSettings, stt._settings).apply_update(locked)
+    await stt._send_configure({"language_hints"})
+    assert sent == [{"type": "Configure", "language_hints": ["en"]}]
+
+
+def test_the_english_only_flux_is_sent_no_language_hints() -> None:
+    """Deepgram answers a hint to it with a 400."""
+    stt = flux_stt_factory(SETTINGS.model_copy(update={"stt_model": "flux-general-en"}), BOTH)()
+    assert isinstance(stt, DeepgramFluxSTTService)
+    assert "language_hint" not in parse_qs(stt._build_query_string())
 
 
 def test_flux_answers_no_predicted_end_of_turn_by_default() -> None:

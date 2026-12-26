@@ -2,11 +2,14 @@
 # provider changes its prices, update the values and bump `version`.
 # A model, voice or channel missing here makes the estimate incomplete, never invented.
 
-version = "2026-10-28.1"
+version = "2026-12-26.1"
 
 [stt_usd_per_minute]
-# https://deepgram.com/pricing (pay as you go): Flux Multilingual
+# https://deepgram.com/pricing (pay as you go), consulted 2026-12-26: Flux Multilingual, one
+# price for every version
 "flux-general-multi" = 0.0078
+"flux-general-multi-v1.0" = 0.0078
+"flux-general-multi-v1.5" = 0.0078
 # Flux English, promotional rate when consulted
 "flux-general-en" = 0.0065
 
