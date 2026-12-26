@@ -5,7 +5,7 @@ the proposal back. A caller turn after the booking is taken as needing nothing m
 call."""
 
 import asyncio
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from datetime import date
 from uuid import uuid4
 
@@ -45,6 +45,7 @@ class ScriptedLanguageModel(LLMService):
         answers_after_s: float = 0.0,
         locale: str = DEFAULT_LOCALE,
         asks_nothing: Collection[str] = (),
+        asks_for: Mapping[str, str] | None = None,
     ) -> None:
         super().__init__(settings=complete_settings(LLMSettings, system_instruction=system_prompt))
         self.system_prompt = system_prompt
@@ -61,6 +62,8 @@ class ScriptedLanguageModel(LLMService):
         """The caller's language: the names of the day it passes are the caller's words."""
         self._asks_nothing = asks_nothing
         """What the caller says that asks for nothing yet (a greeting): answered with a line."""
+        self._asks_for = asks_for or {}
+        """What the caller says that asks to speak a language, and that language."""
 
     async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:
         await super().process_frame(frame, direction)
@@ -76,7 +79,8 @@ class ScriptedLanguageModel(LLMService):
         ]
         if self._answers_after_s:
             await asyncio.sleep(self._answers_after_s)
-        if call := self._tool_call_due(messages, frame.context):
+        call = self._language_call_due(messages, frame.context)
+        if call := call or self._tool_call_due(messages, frame.context):
             # The reply comes after the tool's result. A line said with the call ends its
             # response before the call runs, in the order a provider's response arrives.
             if self._says_before_calls:
@@ -88,6 +92,17 @@ class ScriptedLanguageModel(LLMService):
         await self.push_frame(LLMFullResponseStartFrame())
         await self.push_frame(LLMTextFrame(SCRIPTED_REPLY))
         await self.push_frame(LLMFullResponseEndFrame())
+
+    def _language_call_due(
+        self, messages: list[dict[str, object]], context: LLMContext
+    ) -> FunctionCallFromLLM | None:
+        """`change_language`, for a caller turn that asks to speak a language."""
+        if not messages or messages[-1].get("role") != "user":
+            return None
+        language = self._asks_for.get(self.caller_messages[-1])
+        if language is None or "change_language" not in _offered_functions(context):
+            return None
+        return _call("change_language", {"language": language}, context)
 
     def _tool_call_due(
         self, messages: list[dict[str, object]], context: LLMContext
@@ -103,6 +118,7 @@ class ScriptedLanguageModel(LLMService):
         if self._write is None or not messages:
             return None
         offered, after_caller = _offered_functions(context), messages[-1].get("role") == "user"
+        offered -= {"change_language"}  # Every step has it.
         if after_caller and self.caller_messages[-1] in self._asks_nothing:
             return None
         write = self._write.arguments

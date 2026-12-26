@@ -108,6 +108,7 @@ class CallTraceRecorder:
             duration_s=duration_s,
             services=self._services,
             locked_locale=self._locked_locale,
+            detected_languages=dict(sorted(self._usage.languages.items())),
             greeting_ms=self._latency.greeting_ms,
             turns=list(self._latency.turns),
             caller_turns=self._usage.caller_turns,

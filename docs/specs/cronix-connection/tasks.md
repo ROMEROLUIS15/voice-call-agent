@@ -507,6 +507,22 @@ entry opens first, by F1.
       - Golden case with invented data: after a correction there is one appointment, at the same
         day and time, with the new name.
 
+## Stage G: the language each business greets in (last)
+
+Decided on 2026-12-26: the last stage of this file, after stage F, and not started before it. For
+now every business is in Latin America, so every call starts in Spanish
+(`conversation_content/content_loader.py`, `DEFAULT_LOCALE`).
+
+- [ ] **G1 · A setting in Cronix.** The business chooses in its Cronix settings the language its
+  calls start in, Spanish or English; Spanish when it chose none (Cronix repository, database
+  migration included).
+- [ ] **G2 · The contract carries it.** The business's context gives that language as an optional
+  field (`docs/specs/cronix-phone-api-contract.md`); absent, the agent starts in Spanish.
+- [ ] **G3 · The agent starts in it.** The greeting, the prompt, the voice and the first task are in
+  the business's language. A caller who speaks the other language is recognised and answered in
+  theirs, as in any call (ADR 0021). With its golden cases, and the model evals if what the model
+  reads changes.
+
 ## Open questions
 
 - The wait for an answer to "¿Algo más?" (3 s) counts only the speech-to-text's turns. In a

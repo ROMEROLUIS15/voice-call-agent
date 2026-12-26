@@ -70,10 +70,12 @@ async def assemble_speech_pipeline(
     system_prompt: str,
     context: LLMContext | None = None,
     language_lock: FrameProcessor | None = None,
+    user_idle_secs: float = 0.0,
 ) -> AssembledPipeline:
     """Build the pipeline of one call. `context` is the conversation the model sees, for
     whoever needs it once the call ends; a booking flow sets its functions. `language_lock`
-    goes right after the speech-to-text, to see each final transcript before the model does."""
+    goes right after the speech-to-text, to see each final transcript before the model does.
+    `user_idle_secs` arms the user idle detection from the agent's first line; zero: not yet."""
     # Building the VAD loads its ONNX model (~150 ms measured): keep it off the event loop,
     # where other calls are streaming audio.
     vad = await asyncio.to_thread(factories.create_vad)
@@ -85,7 +87,7 @@ async def assemble_speech_pipeline(
     # transcript shows what it was offered at each step.
     aggregators = LLMContextAggregatorPair(
         context if context is not None else LLMContext(),
-        user_params=LLMUserAggregatorParams(vad_analyzer=vad),
+        user_params=LLMUserAggregatorParams(vad_analyzer=vad, user_idle_timeout=user_idle_secs),
         add_tool_change_messages=True,
     )
     lock = [language_lock] if language_lock is not None else []

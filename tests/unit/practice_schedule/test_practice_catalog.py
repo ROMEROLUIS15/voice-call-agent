@@ -93,7 +93,7 @@ async def test_each_shipped_business_offers_starts_every_30_minutes_and_its_days
 def test_a_service_without_a_price_says_it_is_not_published() -> None:
     content = load_conversation_content()
     clinic = load_practice_catalog().business("practice-dental-clinic").context(None)
-    prompt = booking_prompt(content, clinic, MONDAY)
+    prompt = booking_prompt(content, clinic, MONDAY, time(10, 10))
     [line] = [line for line in prompt.splitlines() if "[first-assessment]" in line]
     assert line.endswith(content.booking_briefing.no_price)  # Never read as a free service.
 
@@ -103,14 +103,14 @@ def test_prices_are_said_in_the_currency_the_business_gives() -> None:
     clinic = load_practice_catalog().business("practice-dental-clinic").context(None)
     [cleaning] = [
         line
-        for line in booking_prompt(content, clinic, MONDAY).splitlines()
+        for line in booking_prompt(content, clinic, MONDAY, time(10, 10)).splitlines()
         if "[dental-cleaning]" in line
     ]
     assert cleaning.endswith("precio 25.00 bolívares")
     unknown = clinic.model_copy(update={"currency": "PEN"})
     [line] = [
         line
-        for line in booking_prompt(content, unknown, MONDAY).splitlines()
+        for line in booking_prompt(content, unknown, MONDAY, time(10, 10)).splitlines()
         if "[dental-cleaning]" in line
     ]
     assert line.endswith(

@@ -1,30 +1,19 @@
 """The booking conversation as a Pipecat Flows graph (ADR 0019), built per call from its business.
 
-Each node gives the model one task and only the functions that task needs. The code says the
-greeting, which day when a weekday and a date disagree, the free times, the question for the
-name, the read-back of the proposal and that it was booked, and routes on each function's outcome
-(`booking_steps`), as Pipecat's Flows examples route on a result field. Services and free starts
-are not enums in the function schemas: a provider that validates tool calls against the schema
-ends the turn on a value outside an enum and the agent falls silent (manifest §10). The code
-checks them instead (`unknown_service`, `not_offered`), and the model corrects itself.
+Each node gives the model one task and only its functions. The code says the greeting, which day,
+the free times, the name question, the read-back and the booking done, and routes on each
+function's outcome (`booking_steps`), as Pipecat's Flows examples route on a result field.
+Services and free starts are not enums in the schemas: a provider that validates them ends the
+turn on a value outside one, and the agent falls silent (manifest §10). The code checks them.
 """
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Callable
 from functools import partial
 from typing import Any
 
-from pipecat.flows import (
-    NO_RESPONSE,
-    FlowArgs,
-    FlowManager,
-    FlowsDirectFunction,
-    FlowsFunctionSchema,
-    NodeConfig,
-)
+from pipecat.flows import FlowManager, FlowsFunctionSchema, NodeConfig
 
-# Flows does not export `_NoResponse`, the type of its `NO_RESPONSE` sentinel.
-from pipecat.flows.types import _NoResponse
-
+from voice_call_agent.booking_flow.booking_state import renamed
 from voice_call_agent.booking_flow.booking_steps import BookingSteps
 from voice_call_agent.booking_flow.farewell import AFTER_BOOKING, Farewell
 from voice_call_agent.booking_flow.flow_arguments import (
@@ -32,18 +21,16 @@ from voice_call_agent.booking_flow.flow_arguments import (
     ProposeBookingArguments,
     SelectStartArguments,
 )
-from voice_call_agent.booking_flow.function_schemas import (
-    FUNCTION_DESCRIPTIONS,
-    properties,
-    required,
-)
+from voice_call_agent.booking_flow.function_schemas import properties
+from voice_call_agent.booking_flow.language_request import resumed_node
+from voice_call_agent.booking_flow.node_functions import StepFunction, step_function, task_node
 from voice_call_agent.booking_flow.spoken_free_times import (
     free_times_for_model,
     free_times_said,
     requested_for_model,
 )
-from voice_call_agent.booking_flow.spoken_lines import joined, say
-from voice_call_agent.booking_flow.step_outcomes import JsonObject, Step, StepOutcome
+from voice_call_agent.booking_flow.spoken_lines import say
+from voice_call_agent.booking_flow.step_outcomes import Step
 from voice_call_agent.booking_flow.way_out import WayOut
 from voice_call_agent.conversation_content.content_loader import BookingTasks, ConversationContent
 from voice_call_agent.conversation_content.spoken_moments import (
@@ -53,11 +40,6 @@ from voice_call_agent.conversation_content.spoken_moments import (
     spoken_time,
     which_day_question,
 )
-
-StepFunction = Callable[[Mapping[str, Any]], Awaitable[StepOutcome]]
-
-NextNode = NodeConfig | _NoResponse | None
-"""Where a function sends the call: a node, staying silent on the current one, or staying."""
 
 
 class BookingGraph:
@@ -88,8 +70,23 @@ class BookingGraph:
         """Every node and line from now on comes from `content`; `role` is its booking prompt."""
         self._content = content
         self._role = role
-        self._steps.content = content
-        self._way_out.content = self._farewell.content = content
+        self._steps.content = self._way_out.content = self._farewell.content = content
+        self._steps.proposal = renamed(self._steps.proposal, self._steps.slot, content.locale)
+
+    @property
+    def content(self) -> ConversationContent:
+        """What the call speaks now."""
+        return self._content
+
+    def resumed(self) -> NodeConfig:
+        """The current step's node, saying its line, for a caller who changed the language."""
+        return resumed_node(
+            self.node,
+            self._current,
+            booked=self._steps.booked is not None,
+            content=self._content,
+            before_read_back=self._on_read_back,
+        )
 
     def current_task(self) -> str:
         """The task of the node the call is on, in the graph's current content."""
@@ -142,22 +139,22 @@ class BookingGraph:
         return node
 
     def _request(self) -> NodeConfig:
-        return _node(Step.REQUEST, self._tasks.request, [self._check_availability()])
+        return task_node(Step.REQUEST, self._tasks.request, [self._check_availability()])
 
     def _which_day(self) -> NodeConfig:
         """The code asks which of the two days named, and the model waits for the answer."""
         question = self._steps.day_question
         if question is None:  # Only reached after check_availability set it.
             return self._request()
-        said, other = question.said_date, question.weekday_date
+        said, other, today = question.said_date, question.weekday_date, self._steps.today()
         task = self._tasks.which_day.format(
-            said_day=spoken_day(self._content, said),
+            said_day=spoken_day(self._content, said, today),
             said_date=said.isoformat(),
-            weekday_day=spoken_day(self._content, other),
+            weekday_day=spoken_day(self._content, other, today),
             weekday_date=other.isoformat(),
         )
-        node = _node(Step.WHICH_DAY, task, [self._check_availability()])
-        node["pre_actions"] = [say(which_day_question(self._content, said, other))]
+        node = task_node(Step.WHICH_DAY, task, [self._check_availability()])
+        node["pre_actions"] = [say(which_day_question(self._content, said, other, today))]
         node["respond_immediately"] = False
         return node
 
@@ -175,15 +172,15 @@ class BookingGraph:
             return self._request()
         task = self._tasks.choose_time.format(
             service_name=choice.service.name_in(self._content.locale),
-            day=spoken_day(self._content, choice.day),
+            day=spoken_day(self._content, choice.day, self._steps.today()),
             free_times=free_times_for_model(self._content, choice),
             requested=requested_for_model(self._content, choice),
         )
         select = self._function(
             "select_start", properties(SelectStartArguments), self._steps.select_start
         )
-        node = _node(Step.CHOOSE_TIME, task, [select, self._check_availability()])
-        node["pre_actions"] = [say(free_times_said(self._content, choice))]
+        node = task_node(Step.CHOOSE_TIME, task, [select, self._check_availability()])
+        node["pre_actions"] = [say(free_times_said(self._content, choice, self._steps.today()))]
         node["respond_immediately"] = False
         return node
 
@@ -194,13 +191,13 @@ class BookingGraph:
             return self._request()
         task = self._tasks.name.format(
             service_name=slot.service.name_in(self._content.locale),
-            day=spoken_day(self._content, slot.day),
+            day=spoken_day(self._content, slot.day, self._steps.today()),
             time=spoken_time(self._content, slot.start),
         )
         propose = self._function(
             "propose_booking", properties(ProposeBookingArguments), self._steps.propose_booking
         )
-        node = _node(Step.NAME, task, [propose, self._check_availability()])
+        node = task_node(Step.NAME, task, [propose, self._check_availability()])
         node["pre_actions"] = [say(self._content.name_ask)]
         node["respond_immediately"] = False
         return node
@@ -216,9 +213,10 @@ class BookingGraph:
             proposal.day,
             proposal.start,
             proposal.client_name,
+            self._steps.today(),
             [(w.service.name_in(self._content.locale), w.day) for w in self._steps.pending],
         )
-        node = _node(
+        node = task_node(
             Step.CONFIRM,
             self._tasks.confirm,
             [
@@ -227,8 +225,7 @@ class BookingGraph:
                 self._check_availability(),  # Another service besides it: read back with it.
             ],
         )
-        # The facts, watched for speech over them, then the question as a line of its own.
-        question = say(self._content.read_back_question)
+        question = say(self._content.read_back_question)  # A line of its own, after the facts.
         node["pre_actions"] = [say(read_back, before=self._on_read_back), question]
         node["respond_immediately"] = False
         return node
@@ -236,27 +233,28 @@ class BookingGraph:
     def _booked(self) -> NodeConfig:
         """The code says the booking is done; the model waits for the caller."""
         new = self._function("new_request", {}, self._steps.change_request)
-        node = _node(Step.BOOKED, self._tasks.booked, [new, self._end_call()])
+        node = task_node(Step.BOOKED, self._tasks.booked, [new, self._end_call()])
         booked = self._steps.booked
         if booked is not None:  # Always set on reaching this node; the guard keeps mypy honest.
-            node["pre_actions"] = [say(booking_done(self._content, booked.day, booked.start))]
+            said = booking_done(self._content, booked.day, booked.start, self._steps.today())
+            node["pre_actions"] = [say(said)]
             node["respond_immediately"] = False
         return node
 
     def _not_booked(self) -> NodeConfig:
-        return _node(Step.NOT_BOOKED, self._tasks.not_booked, [])
+        return task_node(Step.NOT_BOOKED, self._tasks.not_booked, [])
 
     def _offer_way_out(self) -> NodeConfig:
         """The code offered to try again or reach the business; the model waits for the answer."""
         keep = self._function("keep_trying", {}, self._way_out.keep_trying)
-        node = _node(Step.OFFER_WAY_OUT, self._tasks.offer_way_out, [keep, self._end_call()])
+        node = task_node(Step.OFFER_WAY_OUT, self._tasks.offer_way_out, [keep, self._end_call()])
         node["respond_immediately"] = False
         return node
 
     def _end(self) -> NodeConfig:
         """Spoken over, the call goes on."""
         new = self._function("new_request", {}, self._steps.change_request)
-        node = _node(Step.END, self._tasks.end, [new, self._end_call()])
+        node = task_node(Step.END, self._tasks.end, [new, self._end_call()])
         node["pre_actions"], node["respond_immediately"] = [self._farewell.goodbye()], False
         return node
 
@@ -267,34 +265,4 @@ class BookingGraph:
     def _function(
         self, name: str, properties: dict[str, Any], step: StepFunction
     ) -> FlowsFunctionSchema:
-        """A function of a node: it runs its step and moves to the node its outcome names."""
-
-        async def run(args: FlowArgs, flow_manager: FlowManager) -> tuple[JsonObject, NextNode]:
-            outcome = self._way_out.tally(await step(args))
-            if outcome.silent:
-                return outcome.result, NO_RESPONSE
-            if outcome.next_step is None:
-                return outcome.result, None
-            node = self.node(outcome.next_step)
-            if outcome.said is not None:  # The code says the result; the model waits.
-                node["pre_actions"] = joined(outcome.said, node.get("pre_actions", []))
-                node["respond_immediately"] = False
-            return outcome.result, node
-
-        return FlowsFunctionSchema(
-            name=name,
-            description=FUNCTION_DESCRIPTIONS[name],
-            properties=properties,
-            required=[key for key in properties if key in required(name)],
-            handler=run,
-        )
-
-
-def _node(
-    step: Step, task: str, functions: list[FlowsFunctionSchema | FlowsDirectFunction]
-) -> NodeConfig:
-    return NodeConfig(
-        name=step.value,
-        task_messages=[{"role": "developer", "content": task}],
-        functions=functions,
-    )
+        return step_function(name, properties, step, tally=self._way_out.tally, node_of=self.node)

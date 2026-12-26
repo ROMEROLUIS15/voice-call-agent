@@ -253,7 +253,7 @@ async def _converse(
         else:
             await _wait_until(partial(_reply_over, tts, transport, replies_so_far), "silence")
         caller_turns.append((len(tts.agent_lines), turn.says))
-        await stt.caller_says(turn.says)
+        await stt.caller_says(turn.says, Language(turn.language) if turn.language else None)
     await _wait_until(partial(_reply_over, tts, transport, len(case.turns)), "the last reply")
     return caller_turns
 

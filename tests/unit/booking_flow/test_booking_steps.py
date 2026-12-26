@@ -41,7 +41,7 @@ def _steps(
         guard=call.guard,
         content=CONTENT,
         weekly_hours=TWO_BUSINESSES.business("barbershop").weekly_hours,
-        today=MONDAY,
+        today=lambda: MONDAY,
         caller_words=lambda: caller_words,
     )
 

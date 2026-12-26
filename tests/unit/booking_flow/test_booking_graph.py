@@ -48,7 +48,7 @@ def _graph(call: GuardedCall) -> tuple[BookingGraph, BookingSteps]:
         guard=call.guard,
         content=CONTENT,
         weekly_hours=TWO_BUSINESSES.business("barbershop").weekly_hours,
-        today=MONDAY,
+        today=lambda: MONDAY,
         caller_words=lambda: EVERY_DAY_WORD,
     )
     graph = BookingGraph(
@@ -374,6 +374,7 @@ def test_every_function_the_model_receives_is_described() -> None:
         "new_request",
         "keep_trying",
         "end_call",
+        "change_language",
     }
     assert functions["propose_booking"]["required"] == ["client_name"]
     # The day is worked out by the code from the caller's words: the model need not pass it.

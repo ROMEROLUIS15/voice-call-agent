@@ -17,7 +17,7 @@ from pipecat.observers.base_observer import FramePushed
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
 from tests.call_trace_factory import SERVICES
-from voice_call_agent.observability.call_trace import BackendRequest, EagerTurns
+from voice_call_agent.observability.call_trace import BackendRequest, CallTrace, EagerTurns
 from voice_call_agent.observability.call_trace_recorder import CallTraceRecorder
 from voice_call_agent.observability.cost_estimation import load_price_table
 from voice_call_agent.observability.error_reporting import errors_recorded_by, report_error
@@ -176,3 +176,9 @@ def test_trace_records_the_language_the_call_was_locked_to() -> None:
     recorder = _recorder()
     recorder.record_locked_locale("en")
     assert recorder.finish().locked_locale == "en"
+
+
+def test_a_trace_written_before_the_detected_languages_still_loads() -> None:
+    written = _recorder().finish().model_dump(mode="json")
+    del written["detected_languages"]
+    assert CallTrace.model_validate(written).detected_languages == {}

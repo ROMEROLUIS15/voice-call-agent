@@ -48,9 +48,9 @@ from voice_call_agent.scheduling_backend.scheduling_models import CallOutcome
 from voice_call_agent.scheduling_backend.scheduling_port import SchedulingBackend
 from voice_call_agent.speech_pipeline.audio_format import AudioFormat
 from voice_call_agent.speech_pipeline.conversation_runner import (
-    FlowNeedsALanguageModelError,
     PipecatConversationRunner,
 )
+from voice_call_agent.speech_pipeline.conversation_start import FlowNeedsALanguageModelError
 from voice_call_agent.speech_pipeline.pipeline_assembly import SpeechServiceFactories
 
 

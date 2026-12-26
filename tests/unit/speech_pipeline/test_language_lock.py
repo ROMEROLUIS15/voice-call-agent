@@ -1,7 +1,8 @@
 """The call's language is locked on the caller's first final transcript of at least two words,
-once, before that transcript reaches the model, so the reply to that turn is already in that
-language."""
+before that transcript reaches the model, so the reply to that turn is already in that language;
+two clear turns in a row in the other language correct a lock."""
 
+import pytest
 from openai.types.chat import (
     ChatCompletionAssistantMessageParam,
     ChatCompletionDeveloperMessageParam,
@@ -21,6 +22,7 @@ from pipecat.tests.utils import run_test
 from pipecat.transcriptions.language import Language
 
 from tests.browser_peer import reported_error_codes
+from voice_call_agent.booking_flow.language_request import LanguageAnswer
 from voice_call_agent.speech_pipeline.language_lock import (
     LanguageLock,
     ModelInstructions,
@@ -89,7 +91,7 @@ async def test_an_english_first_turn_switches_the_call_before_its_transcript_goe
     assert switches.locked == ["en"]
 
 
-async def test_the_language_is_locked_once_per_call() -> None:
+async def test_a_short_turn_in_the_other_language_leaves_a_locked_call_alone() -> None:
     switches = _Switches()
     await run_test(
         switches.lock(),
@@ -99,7 +101,7 @@ async def test_the_language_is_locked_once_per_call() -> None:
             LLMMessagesTransformFrame,
             TTSUpdateSettingsFrame,
             TranscriptionFrame,
-            TranscriptionFrame,  # The second turn switches nothing back.
+            TranscriptionFrame,  # Two words switch nothing back.
         ],
         expected_up_frames=[STTUpdateSettingsFrame],
     )
@@ -229,3 +231,129 @@ def test_a_regional_code_maps_to_its_locale_and_an_unsupported_one_keeps_the_cur
     assert caller_locale(Language.ES_419, SUPPORTED, "en") == "es"
     assert caller_locale(Language.EN, SUPPORTED, "es") == "en"
     assert caller_locale(Language.FR, SUPPORTED, "es") == "es"
+
+
+async def _heard(*turns: tuple[str, Language | None]) -> tuple[_Switches, list[str]]:
+    """A Spanish-starting call that hears `turns`: what it was asked to switch, and the codes."""
+    switches = _Switches()
+    with reported_error_codes() as codes:
+        await run_test(switches.lock(), frames_to_send=[_final(*turn) for turn in turns])
+    return switches, codes
+
+
+SPANISH_TURN = ("Quiero un corte", Language.ES)
+ENGLISH_TURN = ("I need a haircut", Language.EN_US)
+
+
+@pytest.mark.parametrize(
+    ("first", "other", "moved"),
+    [(SPANISH_TURN, ENGLISH_TURN, ["es", "en"]), (ENGLISH_TURN, SPANISH_TURN, ["en", "es"])],
+    ids=["from-spanish", "from-english"],
+)
+async def test_two_turns_in_a_row_in_the_other_language_move_a_locked_call(
+    first: tuple[str, Language], other: tuple[str, Language], moved: list[str]
+) -> None:
+    once, codes = await _heard(first, other)
+    assert once.locked == moved[:1] and codes == []
+    twice, codes = await _heard(first, other, other)
+    assert twice.locked == moved and twice.told[-1] == moved[-1]
+    assert codes == ["CALL_LANGUAGE_CHANGED"]
+
+
+async def test_the_correction_switches_the_call_before_the_second_turn_goes_on() -> None:
+    second = _final(*ENGLISH_TURN)
+    down, up = await run_test(
+        _Switches().lock(),
+        frames_to_send=[_final(*SPANISH_TURN), _final(*ENGLISH_TURN), second],
+        expected_down_frames=[
+            TranscriptionFrame,
+            TranscriptionFrame,
+            LLMUpdateSettingsFrame,
+            LLMMessagesTransformFrame,
+            TTSUpdateSettingsFrame,
+            TranscriptionFrame,
+        ],
+        expected_up_frames=[STTUpdateSettingsFrame, STTUpdateSettingsFrame],
+    )
+    assert down[-1] is second
+    hints = up[-1]
+    assert isinstance(hints, STTUpdateSettingsFrame)
+    assert isinstance(hints.delta, STTSettings) and hints.delta.language == "en"
+
+
+async def test_a_turn_in_the_calls_language_starts_the_count_over() -> None:
+    switches, _ = await _heard(SPANISH_TURN, ENGLISH_TURN, SPANISH_TURN, ENGLISH_TURN)
+    assert switches.locked == ["es"] and switches.told == []
+
+
+async def test_a_turn_under_three_words_neither_counts_nor_starts_over() -> None:
+    switches, _ = await _heard(
+        SPANISH_TURN, ("that's right", Language.EN), ("Ana Example", Language.EN)
+    )
+    assert switches.locked == ["es"]
+    switches, _ = await _heard(
+        SPANISH_TURN, ENGLISH_TURN, ("sí, claro", Language.ES), ("yes please", Language.EN),
+        ENGLISH_TURN,
+    )  # fmt: skip
+    assert switches.locked == ["es", "en"]
+
+
+@pytest.mark.parametrize("language", [None, Language.FR], ids=["undetected", "unsupported"])
+async def test_a_turn_without_a_supported_language_neither_counts_nor_moves(
+    language: Language | None,
+) -> None:
+    unknown = ("mm and so on then", language)
+    switches, codes = await _heard(SPANISH_TURN, unknown, unknown)
+    assert switches.locked == ["es"] and codes == []
+    switches, _ = await _heard(SPANISH_TURN, ENGLISH_TURN, unknown, ENGLISH_TURN)
+    assert switches.locked == ["es", "en"]
+
+
+async def test_a_corrected_call_can_be_corrected_again_by_the_same_rule() -> None:
+    switches, codes = await _heard(
+        SPANISH_TURN, ENGLISH_TURN, ENGLISH_TURN, SPANISH_TURN, SPANISH_TURN
+    )
+    assert switches.locked == ["es", "en", "es"]
+    assert codes == ["CALL_LANGUAGE_CHANGED"] * 2
+
+
+@pytest.mark.parametrize(
+    ("requested", "answer", "locked"),
+    [
+        ("en", LanguageAnswer.MOVED, ["es", "en"]),
+        ("en-US", LanguageAnswer.MOVED, ["es", "en"]),
+        ("English", LanguageAnswer.MOVED, ["es", "en"]),
+        ("es", LanguageAnswer.SAME, ["es"]),
+        ("fr", LanguageAnswer.UNSUPPORTED, ["es"]),
+        ("klingon", LanguageAnswer.UNSUPPORTED, ["es"]),
+    ],
+)
+async def test_a_language_asked_for_moves_a_locked_call_at_once(
+    requested: str, answer: LanguageAnswer, locked: list[str]
+) -> None:
+    switches = _Switches()
+    lock = switches.lock()
+    with reported_error_codes() as codes:
+        await run_test(lock, frames_to_send=[_final(*SPANISH_TURN)])
+        assert await lock.ask(requested) is answer
+    assert switches.locked == locked
+    assert codes == (["CALL_LANGUAGE_CHANGED"] if answer is LanguageAnswer.MOVED else [])
+
+
+async def test_a_call_that_moved_on_request_is_still_corrected_by_two_turns() -> None:
+    switches = _Switches()
+    lock = switches.lock()
+    await run_test(lock, frames_to_send=[_final(*SPANISH_TURN), _final(*ENGLISH_TURN)])
+    await lock.ask("en")  # The count of the turn that asked starts over with the move.
+    await run_test(lock, frames_to_send=[_final(*SPANISH_TURN)])
+    assert switches.locked == ["es", "en"]
+    await run_test(lock, frames_to_send=[_final(*SPANISH_TURN)])
+    assert switches.locked == ["es", "en", "es"]
+
+
+async def test_asking_before_the_lock_locks_the_language_asked_for() -> None:
+    switches = _Switches()
+    lock = switches.lock()
+    await run_test(lock, frames_to_send=[_final("English.", Language.EN)])
+    assert await lock.ask("en") is LanguageAnswer.MOVED
+    assert switches.locked == ["en"]

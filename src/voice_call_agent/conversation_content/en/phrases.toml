@@ -46,6 +46,15 @@ another_appointment = "Of course, what other appointment shall we book?"
 offer_way_out = "It seems I am not managing to book the appointment by phone. We can try once more, or you can also contact the business directly. What would you like to do?"
 # When the model said nothing: the caller is not left in silence.
 model_silent = "Sorry, I did not manage to answer. Could you say that again?"
+# When the caller's turn brought no words: a voice that was not transcribed, or silence. Not a
+# yes-or-no question: a "yes" to it at the confirmation would read as confirming the booking.
+not_heard = "Sorry, I didn't hear your answer. Could you say it again?"
+# A caller asked for this language: what the code says when no step has a line of its own.
+language_changed = "Of course, we can go on in English. How can I help you?"
+# The same after a booking, which is never said again.
+anything_else = "Is there anything else I can help you with?"
+# A caller asked for a language the agent does not speak.
+language_unsupported = "For now I can help you in Spanish or in English."
 # The goodbyes; {business_name} is the call's business. A call ends only once one was heard whole.
 # After a booking, when the caller needs nothing else:
 goodbye_agreed = "Perfect, thank you for calling {business_name}. Goodbye."
@@ -112,6 +121,9 @@ day_numbers = [
 # Endings a caller writes after a day's number ("the 26th").
 ordinal_suffixes = ["st", "nd", "rd", "th"]
 day = "{weekday}, {month} {day}"
+# A day of another year than the current one, and how that year is said.
+day_with_year = "{day}, {year}"
+year = "twenty {two_digits}"
 date = "{month} {day}"
 # The hour on a 12-hour clock: index 0 is twelve.
 hours = [

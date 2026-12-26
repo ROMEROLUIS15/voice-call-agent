@@ -1,6 +1,7 @@
 """Pipeline observers that feed the call trace: provider usage, caller turns, predicted ends of
 turn, provider errors and replies that said nothing."""
 
+from collections import Counter
 from collections.abc import Awaitable, Callable
 
 from pipecat.frames.frames import (
@@ -37,12 +38,16 @@ class UsageObserver(BaseObserver):
         self.usage = ProviderUsage()
         self.caller_turns = 0
         self.caller_words: list[str] = []
+        self.languages: Counter[str] = Counter()
+        """Final transcripts per detected language."""
 
     async def on_push_frame(self, data: FramePushed) -> None:
         frame = data.frame
         if isinstance(frame, TranscriptionFrame):
             self.caller_turns += 1
             self.caller_words.append(frame.text)
+            if frame.language is not None:
+                self.languages[str(frame.language)] += 1
         elif isinstance(frame, MetricsFrame):
             for metric in frame.data:
                 self._add(metric)

@@ -33,6 +33,10 @@ class SpokenMoments(BaseModel):
     ordinal_suffixes: tuple[str, ...] = ()
     """Endings a caller may write after a day's number ("26th"): it counts as said."""
     day: str
+    day_with_year: str
+    """A day that is not in the current year: `{day}` as `day` says it, and `{year}`."""
+    year: str
+    """A year of this century in words: `{two_digits}`."""
     date: str
     """A date without its weekday: `{day}` and `{month}`."""
     hours: tuple[str, ...] = Field(min_length=12, max_length=12)
@@ -198,6 +202,12 @@ class ConversationContent(BaseModel):
     """What the code says after three stalls in a row: try again or reach the business."""
     another_appointment: str  # A caller already booked wants another appointment.
     model_silent: str  # What the code says when the model said nothing.
+    not_heard: str  # What the code says when the caller's turn brought no words.
+    # A caller who asks for a language: the line of a step without one, after a booking, and
+    # when the agent does not speak it.
+    language_changed: str
+    anything_else: str
+    language_unsupported: str
     # The goodbyes take `{business_name}`: after a booking whose caller needs nothing else, then
     # after the way out or when the caller says nothing.
     goodbye_agreed: str
@@ -237,6 +247,10 @@ class _Phrases(BaseModel):
     backend_unavailable: str
     offer_way_out: str
     model_silent: str
+    not_heard: str
+    language_changed: str
+    anything_else: str
+    language_unsupported: str
     goodbye_agreed: str
     goodbye: str
     last_goodbye: str
@@ -266,31 +280,7 @@ def load_conversation_content(locale: str = DEFAULT_LOCALE) -> ConversationConte
         locale=locale,
         system_prompt=system_prompt,
         booking_prompt=booking_prompt,
-        greeting=phrases.greeting,
-        business_greeting=phrases.business_greeting,
-        name_ask=phrases.name_ask,
-        which_day=phrases.which_day,
-        read_back=phrases.read_back,
-        read_back_then=phrases.read_back_then,
-        waiting_on_another_day=phrases.waiting_on_another_day,
-        read_back_again=phrases.read_back_again,
-        read_back_question=phrases.read_back_question,
-        booked=phrases.booked,
-        booked_next=phrases.booked_next,
-        closed_day=phrases.closed_day,
-        no_free_starts=phrases.no_free_starts,
-        slot_taken=phrases.slot_taken,
-        day_not_said=phrases.day_not_said,
-        changing=phrases.changing,
-        another_appointment=phrases.another_appointment,
-        backend_unavailable=phrases.backend_unavailable,
-        offer_way_out=phrases.offer_way_out,
-        model_silent=phrases.model_silent,
-        goodbye_agreed=phrases.goodbye_agreed,
-        goodbye=phrases.goodbye,
-        last_goodbye=phrases.last_goodbye,
-        booking_briefing=phrases.booking_briefing,
-        spoken_moments=phrases.spoken_moments,
+        **dict(phrases),  # Every other fixed phrase, under the same name.
         booking_flow=booking_flow,
     )
 
