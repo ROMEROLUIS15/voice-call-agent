@@ -33,7 +33,7 @@ def _said(
     choice = TimeChoice(
         service=service, day=FRIDAY, starts=starts, taken=asked, offered_at_turn=1, hours=hours
     )
-    return free_times_said(CONTENT, choice)
+    return free_times_said(CONTENT, choice, date(2026, 10, 26))
 
 
 def test_the_offer_says_when_the_service_can_start_not_when_the_business_closes() -> None:

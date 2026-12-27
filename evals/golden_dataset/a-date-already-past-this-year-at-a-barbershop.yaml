@@ -1,0 +1,32 @@
+id: a-date-already-past-this-year-at-a-barbershop
+title: A day and month already past this year is taken as next year's, and the code says the year in the read-back and the booking done
+source: hand-written
+phase: 2
+status: active
+levels: [conversation, model]
+channel: twilio
+schedule: open
+business: practice-barbershop
+language: es
+turns:
+  - says: Hola, quiero un corte de cabello para el cinco de marzo a las diez de la mañana, a nombre de Luisa Ejemplo.
+  - says: Sí, está bien.
+expected:
+  intent: book
+  data:
+    service: corte de cabello
+    day: cinco de marzo de dos mil veintisiete
+    time: "10:00"
+    name: Luisa Ejemplo
+  tool_call:
+    name: propose_booking
+    arguments:
+      service_id: haircut
+      day: "2027-03-05"
+      start: "10:00"
+      client_name: Luisa Ejemplo
+  writes: [proposed, booked]
+  outcome: booked
+  identity_verified: false
+  quality: [invents-nothing, natural-spanish]
+tags: [booking, dates, any-business]

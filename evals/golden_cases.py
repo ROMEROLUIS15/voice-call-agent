@@ -81,6 +81,12 @@ class CallerTurn(_Strict):
     asks_nothing: bool = False
     """The caller only greets ("Hello."), without asking for anything yet: at the conversation
     level the scripted model answers the turn with a line and calls no function."""
+    language: Literal["es", "en"] | None = None
+    """The language the speech-to-text detects in this turn, when it is not the case's: a caller
+    who goes on in another language, or a misdetected turn."""
+    asks_for: str | None = None
+    """The language code the caller asks to speak in this turn: at the conversation level the
+    scripted model calls `change_language` with it."""
 
 
 class ExpectedToolCall(_Strict):
@@ -134,9 +140,16 @@ class GoldenCase(_Strict):
     language: Literal["es", "en"]
     """The caller's language: the call starts in Spanish, the business's greeting included, and
     the caller's first turn locks the rest of the call to theirs (ADR 0021)."""
+    ends_in: Literal["es", "en"] | None = None
+    """The language the call ends in, when it is not `language`: the caller asked for it, or a
+    wrong lock is corrected."""
     turns: tuple[CallerTurn, ...]
     expected: Expectations
     tags: tuple[str, ...] = Field(min_length=1)
+
+    @property
+    def final_language(self) -> str:
+        return self.ends_in or self.language
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

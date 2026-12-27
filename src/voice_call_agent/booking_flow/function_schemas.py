@@ -6,6 +6,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from voice_call_agent.booking_flow.flow_arguments import (
+    ChangeLanguageArguments,
     CheckAvailabilityArguments,
     ProposeBookingArguments,
     SelectStartArguments,
@@ -29,6 +30,11 @@ FUNCTION_DESCRIPTIONS = {
         "End the call: the caller needs nothing more after a booking, or prefers to stop after "
         "the way out was offered. The system says goodbye."
     ),
+    "change_language": (
+        "The caller asks, in so many words, to speak another language. Call it only for such a "
+        "request: never because of a name, a word in another language or mixed speech. The "
+        "system then goes on in that language."
+    ),
 }
 """What each function is for, as the model reads it; the same in every call."""
 
@@ -46,6 +52,7 @@ _ARGUMENTS: dict[str, type[BaseModel]] = {
     "check_availability": CheckAvailabilityArguments,
     "select_start": SelectStartArguments,
     "propose_booking": ProposeBookingArguments,
+    "change_language": ChangeLanguageArguments,
 }
 
 

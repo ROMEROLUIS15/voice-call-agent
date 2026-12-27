@@ -6,7 +6,7 @@ phrases or model also changes the behaviour fingerprint, which needs new model e
 (`docs/evals/golden-dataset.md`).
 """
 
-from datetime import date
+from datetime import date, time
 
 import pytest
 from pydantic import SecretStr, TypeAdapter
@@ -72,7 +72,10 @@ def test_booking_prompt_of_each_practice_business(
     business_id: str, snapshot: SnapshotAssertion
 ) -> None:
     business = load_practice_catalog().business(business_id).context(None)
-    assert booking_prompt(load_conversation_content(), business, date(2026, 10, 26)) == snapshot
+    assert (
+        booking_prompt(load_conversation_content(), business, date(2026, 10, 26), time(10, 10))
+        == snapshot
+    )
 
 
 def test_agent_tools(snapshot: SnapshotAssertion) -> None:

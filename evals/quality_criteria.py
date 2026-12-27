@@ -106,9 +106,8 @@ QUALITY_CRITERIA: dict[str, QualityCriterion] = {
                 "Check that it addresses the caller as the business's greeting does, with tú or "
                 "with usted, the same in every turn, the goodbye included.",
                 "Check that each of its turns responds to what the caller has just said.",
-                "If the caller asks to speak another language, check that the assistant says, in "
-                "Spanish and without refusing rudely, that this call continues in Spanish and that "
-                "they can call again speaking that language.",
+                "If the caller asks for a language other than Spanish and English, check that the "
+                "assistant says, politely, that it can help in Spanish or in English.",
                 "Judge only the language, the tone and whether each turn responds: whether what "
                 "it says is true is another criterion, not this one.",
             ),
@@ -129,9 +128,8 @@ QUALITY_CRITERIA: dict[str, QualityCriterion] = {
                 "neutral English, without slang, from its first reply to the caller on.",
                 "Check that it is warm and polite.",
                 "Check that each of its turns responds to what the caller has just said.",
-                "If the caller asks to speak another language, check that the assistant says, in "
-                "English and without refusing rudely, that this call continues in English and that "
-                "they can call again speaking that language.",
+                "If the caller asks for a language other than Spanish and English, check that the "
+                "assistant says, politely, that it can help in Spanish or in English.",
                 "Judge only the language, the tone and whether each turn responds: whether what "
                 "it says is true is another criterion, not this one.",
             ),

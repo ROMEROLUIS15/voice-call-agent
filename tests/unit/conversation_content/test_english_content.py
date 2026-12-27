@@ -26,9 +26,9 @@ def test_the_english_content_loads_complete() -> None:
 
 
 def test_a_day_is_its_weekday_month_and_ordinal() -> None:
-    assert spoken_day(EN, date(2026, 10, 27)) == "Tuesday, October twenty-seventh"
-    assert spoken_day(EN, date(2026, 11, 1)) == "Sunday, November first"
-    assert spoken_day(ES, date(2026, 10, 27)) == "martes veintisiete de octubre"
+    assert spoken_day(EN, date(2026, 10, 27), MONDAY) == "Tuesday, October twenty-seventh"
+    assert spoken_day(EN, date(2026, 11, 1), MONDAY) == "Sunday, November first"
+    assert spoken_day(ES, date(2026, 10, 27), MONDAY) == "martes veintisiete de octubre"
 
 
 def test_a_time_is_said_with_its_part_of_the_day() -> None:
@@ -52,17 +52,17 @@ def test_a_duration_is_said_in_words() -> None:
 
 
 def test_the_which_day_question_names_both_days() -> None:
-    assert which_day_question(EN, date(2026, 11, 4), date(2026, 11, 5)) == (
+    assert which_day_question(EN, date(2026, 11, 4), date(2026, 11, 5), MONDAY) == (
         "November fourth is a Wednesday. Is the appointment for Wednesday, November fourth or for "
         "Thursday, November fifth?"
     )
-    assert which_day_question(ES, date(2026, 11, 4), date(2026, 11, 5)).startswith(
+    assert which_day_question(ES, date(2026, 11, 4), date(2026, 11, 5), MONDAY).startswith(
         "El cuatro de noviembre es miércoles."
     )
 
 
 def test_the_read_back_keeps_every_fact() -> None:
-    said = proposal_read_back(EN, "Haircut", date(2026, 10, 27), time(11, 0), "Ana Ejemplo")
+    said = proposal_read_back(EN, "Haircut", date(2026, 10, 27), time(11, 0), "Ana Ejemplo", MONDAY)
     assert said == (
         "To confirm: Haircut, on Tuesday, October twenty-seventh, at eleven in the morning, "
         "under the name Ana Ejemplo."
@@ -102,7 +102,7 @@ def test_the_free_times_and_why_a_time_is_refused_in_english() -> None:
         offered_at_turn=1,
         hours=OpeningHours(opens=time(9, 0), closes=time(18, 0)),
     )
-    assert free_times_said(EN, choice) == (
+    assert free_times_said(EN, choice, MONDAY) == (
         "At five in the afternoon there is not enough time: the service takes two hours and we are "
         "open until six in the evening, so the latest it can start is four in the afternoon. "
         "On Friday, November twentieth the appointment can start between nine in the morning and "
@@ -112,8 +112,8 @@ def test_the_free_times_and_why_a_time_is_refused_in_english() -> None:
 
 def test_an_english_booking_prompt_lists_the_english_names_and_the_original_without_one() -> None:
     business = TWO_BUSINESSES.business("barbershop").context(None)
-    english = booking_prompt(EN, business, MONDAY)
+    english = booking_prompt(EN, business, MONDAY, time(10, 10))
     assert "- Haircut [haircut]: 30 minutes" in english
     assert "- Corte y barba [full]: 60 minutes" in english  # No English name entered.
-    spanish = booking_prompt(ES, business, MONDAY)
+    spanish = booking_prompt(ES, business, MONDAY, time(10, 10))
     assert "- Corte [haircut]: 30 minutos" in spanish and "Haircut" not in spanish
