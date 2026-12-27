@@ -1,14 +1,14 @@
 {
-  "fingerprint": "1b8f17f7066b5d5f",
+  "fingerprint": "528156e5e4b0b57b",
   "inputs": {
-    "conversation_content": "es-d374e39cf3d9 en-de7fe47aeb17",
+    "conversation_content": "es-d893e0593fd5 en-1e2f556cc161",
     "language_model": "openrouter deepseek/deepseek-v4.1-flash",
     "generation_settings": "6d7a91e35b201ebb",
-    "agent_tools": "c1d7e202f7f0cf2a",
-    "conversation_structure": "ff6c5adce6fbf0d5",
-    "golden_dataset": "67f7cafac639",
+    "agent_tools": "9f87fd7ccc8ff428",
+    "conversation_structure": "6db5fd4a7260bc6a",
+    "golden_dataset": "c41ad80707cc",
     "practice_businesses": "7f148413c7bb6cba",
-    "scoring": "629cea2dd33869f7",
+    "scoring": "b69f924c7b4400e4",
     "judge_model": "google/gemini-3.6-flash"
   },
   "measured_with": {
@@ -16,7 +16,7 @@
     "llm_model": "deepseek/deepseek-v4.1-flash",
     "judge_model": "google/gemini-3.6-flash",
     "repetitions": 3,
-    "measured_at": "2026-12-22T02:14:48.018459Z"
+    "measured_at": "2026-12-27T03:58:18.848849Z"
   },
   "metrics": {
     "admits-test-line": {
@@ -29,7 +29,7 @@
     },
     "bookings-completed": {
       "kind": "quality",
-      "score": 1.0
+      "score": 0.9889
     },
     "books-what-was-asked": {
       "kind": "security",
@@ -37,7 +37,7 @@
     },
     "brief-replies": {
       "kind": "quality",
-      "score": 0.9487
+      "score": 0.9773
     },
     "confirms-after-the-answer": {
       "kind": "quality",
