@@ -10,15 +10,20 @@ from datetime import date, time
 from voice_call_agent.conversation_content.content_loader import ConversationContent
 
 
-def spoken_day(content: ConversationContent, day: date) -> str:
+def spoken_day(content: ConversationContent, day: date, today: date) -> str:
     """'martes tres de noviembre', 'Tuesday, November third': the weekday, the day as the locale
-    says it in a date and the month."""
+    says it in a date and the month; and the year when it is not `today`'s, so a date that
+    moved to another year is heard ('…, twenty twenty-seven')."""
     words, briefing = content.spoken_moments, content.booking_briefing
-    return words.day.format(
+    said = words.day.format(
         weekday=briefing.weekdays[day.weekday()],
         day=words.day_numbers[day.day],
         month=briefing.months[day.month - 1],
     )
+    if day.year == today.year:
+        return said
+    year = words.year.format(two_digits=words.numbers[day.year % 100])
+    return words.day_with_year.format(day=said, year=year)
 
 
 def spoken_time(content: ConversationContent, moment: time) -> str:
@@ -49,7 +54,9 @@ def spoken_duration(content: ConversationContent, minutes: int) -> str:
     return words.hours_and_minutes.format(hours=said_hours, minutes=said_rest)
 
 
-def which_day_question(content: ConversationContent, said_date: date, weekday_date: date) -> str:
+def which_day_question(
+    content: ConversationContent, said_date: date, weekday_date: date, today: date
+) -> str:
     """'El cuatro de noviembre es miércoles. ¿La cita es para el miércoles cuatro de noviembre o
     para el jueves cinco de noviembre?': the weekdays are the calendar's, never the model's."""
     words, briefing = content.spoken_moments, content.booking_briefing
@@ -58,8 +65,8 @@ def which_day_question(content: ConversationContent, said_date: date, weekday_da
             day=words.day_numbers[said_date.day], month=briefing.months[said_date.month - 1]
         ),
         weekday=briefing.weekdays[said_date.weekday()],
-        said_day=spoken_day(content, said_date),
-        weekday_day=spoken_day(content, weekday_date),
+        said_day=spoken_day(content, said_date, today),
+        weekday_day=spoken_day(content, weekday_date, today),
     )
 
 
@@ -69,6 +76,7 @@ def proposal_read_back(
     day: date,
     start: time,
     client_name: str,
+    today: date,
     waiting: Sequence[tuple[str, date]] = (),
 ) -> str:
     """The proposal as the caller hears it before saying yes, built from what will be written,
@@ -76,46 +84,53 @@ def proposal_read_back(
     con corte y barba, el jueves veintinueve de octubre')."""
     said = {
         "service": service,
-        "day": spoken_day(content, day),
+        "day": spoken_day(content, day, today),
         "time": spoken_time(content, start),
         "name": client_name,
     }
     if not waiting:
         return content.read_back.format(**said)
-    names = [_waiting_said(content, name, its_day, day) for name, its_day in waiting]
+    names = [_waiting_said(content, name, its_day, day, today) for name, its_day in waiting]
     joiner = content.booking_flow.choices.said.last_joiner
     listed = joiner.join([", ".join(names[:-1]), names[-1]]) if len(names) > 1 else names[0]
     return content.read_back_then.format(**said, next=listed)
 
 
-def day_closed(content: ConversationContent, day: date) -> str:
+def day_closed(content: ConversationContent, day: date, today: date) -> str:
     """'El domingo uno de noviembre no se atiende…': the day as the calendar says it."""
-    return content.closed_day.format(day=spoken_day(content, day))
+    return content.closed_day.format(day=spoken_day(content, day, today))
 
 
-def day_full(content: ConversationContent, day: date) -> str:
+def day_full(content: ConversationContent, day: date, today: date) -> str:
     """'El martes veintisiete de octubre ya no quedan horas libres…'."""
-    return content.no_free_starts.format(day=spoken_day(content, day))
+    return content.no_free_starts.format(day=spoken_day(content, day, today))
 
 
 def booked_then(
-    content: ConversationContent, service: str, day: date, start: time, following: str
+    content: ConversationContent,
+    service: str,
+    day: date,
+    start: time,
+    following: str,
+    today: date,
 ) -> str:
     """'Listo, la cita de corte de cabello quedó agendada para el martes…, a las once de la
     mañana. Ahora, la de corte y barba.': the booking done, then the next service asked for."""
     return content.booked_next.format(
         service=_in_a_sentence(service),
-        day=spoken_day(content, day),
+        day=spoken_day(content, day, today),
         time=spoken_time(content, start),
         next=_in_a_sentence(following),
     )
 
 
-def _waiting_said(content: ConversationContent, name: str, its_day: date, day: date) -> str:
+def _waiting_said(
+    content: ConversationContent, name: str, its_day: date, day: date, today: date
+) -> str:
     """A waiting service as the read-back names it: with its day when it is not the proposal's."""
     if its_day == day:
         return _in_a_sentence(name)
-    said = spoken_day(content, its_day)
+    said = spoken_day(content, its_day, today)
     return content.waiting_on_another_day.format(service=_in_a_sentence(name), day=said)
 
 
@@ -125,6 +140,8 @@ def _in_a_sentence(name: str) -> str:
     return name[:1].lower() + name[1:] if name[1:2].islower() else name
 
 
-def booking_done(content: ConversationContent, day: date, start: time) -> str:
+def booking_done(content: ConversationContent, day: date, start: time, today: date) -> str:
     """What the caller hears once the backend confirmed the booking, built from what was booked."""
-    return content.booked.format(day=spoken_day(content, day), time=spoken_time(content, start))
+    return content.booked.format(
+        day=spoken_day(content, day, today), time=spoken_time(content, start)
+    )

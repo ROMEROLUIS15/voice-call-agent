@@ -8,6 +8,7 @@ from voice_call_agent.conversation_content.booking_briefing_content import (
     Register,
 )
 from voice_call_agent.conversation_content.content_loader import ConversationContent
+from voice_call_agent.conversation_content.spoken_moments import spoken_time
 from voice_call_agent.scheduling_backend.scheduling_models import (
     BusinessContext,
     OpeningHours,
@@ -17,17 +18,22 @@ from voice_call_agent.scheduling_backend.scheduling_models import (
 _WEEKDAY_FIELDS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 
-def booking_prompt(content: ConversationContent, business: BusinessContext, today: date) -> str:
-    """The booking prompt with the business's name, today's date, its hours and its services,
+def booking_prompt(
+    content: ConversationContent, business: BusinessContext, today: date, started_at: time
+) -> str:
+    """The booking prompt with the business's name, today's date, the time the call started,
+    its hours and its services,
     and the register the model keeps, worked out from the business's greeting.
 
-    `today` is the date in the business's time zone, so "mañana" means the business's tomorrow.
+    `today` and `started_at` are in the business's time zone, so "mañana" means the business's
+    tomorrow and "en dos horas" counts from its clock.
     """
     briefing = content.booking_briefing
     return content.booking_prompt.format(
         business_name=business.name,
         address=briefing.address.said(greeting_register(briefing, business.greeting)),
         today=_today(briefing, today),
+        time=spoken_time(content, started_at),
         opening_hours="; ".join(_opening_hours(briefing, business)),
         services="\n".join(
             f"- {_service(content, service, business.currency)}" for service in business.services

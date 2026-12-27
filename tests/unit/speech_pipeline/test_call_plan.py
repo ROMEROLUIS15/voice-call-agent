@@ -1,7 +1,7 @@
 """A call's plan says what the model is told in the caller's language once it is locked."""
 
 from collections.abc import Mapping
-from datetime import date
+from datetime import date, datetime, time
 
 from tests.call_trace_factory import SERVICES
 from tests.practice_catalogs import MONDAY, barbershop_phone_call, schedule
@@ -35,7 +35,7 @@ def _plan(
         default_locale="es",
         backend=backend,
         recorder=recorder,
-        today_in=lambda _timezone: MONDAY,
+        now_in=lambda _timezone: datetime.combine(MONDAY, time(10, 10)),
     )
 
 
@@ -55,14 +55,19 @@ async def test_a_booking_call_switches_to_the_english_role_and_replaces_the_requ
     plan.booking_flow.initial_node()  # The call waits at the request for the caller's turn.
     business = session.business_context
     assert business is not None
+    assert plan.not_heard() == SPANISH.not_heard
     told = plan.instructions_in("en")
+    assert plan.not_heard() == ENGLISH.not_heard
+    assert not plan.after_booking()
     assert told == ModelInstructions(
-        system_instruction=booking_prompt(ENGLISH, business, date(2026, 10, 26)),
+        system_instruction=booking_prompt(ENGLISH, business, date(2026, 10, 26), time(10, 10)),
         task=ENGLISH.booking_flow.tasks.request,
         # The Spanish task the model was given takes the English one in its place.
         replaces=frozenset({SPANISH.booking_flow.tasks.request}),
     )
-    assert plan.system_prompt == booking_prompt(SPANISH, business, MONDAY)  # Starts in Spanish.
+    assert plan.system_prompt == booking_prompt(
+        SPANISH, business, MONDAY, time(10, 10)
+    )  # Starts in Spanish.
 
 
 async def test_a_call_without_a_business_switches_to_the_english_system_prompt() -> None:
@@ -72,6 +77,7 @@ async def test_a_call_without_a_business_switches_to_the_english_system_prompt()
     assert plan.greeting == SPANISH.greeting
     assert plan.instructions_in is not None
     assert plan.instructions_in("en") == ModelInstructions(ENGLISH.system_prompt, task=None)
+    assert plan.not_heard() == ENGLISH.not_heard
 
 
 async def test_a_call_with_one_locale_cannot_switch() -> None:

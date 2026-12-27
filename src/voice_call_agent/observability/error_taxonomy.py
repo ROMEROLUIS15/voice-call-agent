@@ -31,6 +31,7 @@ class ErrorCode(StrEnum):
     MODEL_LEAKED_TURN = "MODEL_LEAKED_TURN"
     TTS_EXCEPTION = "TTS_EXCEPTION"
     CALLER_LANGUAGE_NOT_DETECTED = "CALLER_LANGUAGE_NOT_DETECTED"
+    CALL_LANGUAGE_CHANGED = "CALL_LANGUAGE_CHANGED"
     PIPELINE_EXCEPTION = "PIPELINE_EXCEPTION"
     CALL_TASK_FAILED = "CALL_TASK_FAILED"
     CALLS_CUT_AT_SHUTDOWN = "CALLS_CUT_AT_SHUTDOWN"
@@ -59,6 +60,9 @@ class ErrorCode(StrEnum):
     DAY_NOT_SAID = "DAY_NOT_SAID"
     WRITE_PROPOSAL_REFUSED = "WRITE_PROPOSAL_REFUSED"
     WRITE_CONFIRMATION_REFUSED = "WRITE_CONFIRMATION_REFUSED"
+    # A caller asked again (`speech_pipeline/unheard_caller.py`).
+    CALLER_VOICE_NOT_TRANSCRIBED = "CALLER_VOICE_NOT_TRANSCRIBED"
+    CALLER_ASKED_AGAIN_AFTER_SILENCE = "CALLER_ASKED_AGAIN_AFTER_SILENCE"
     # The end of a call.
     CALL_ENDED_BY_SILENCE = "CALL_ENDED_BY_SILENCE"
     # Capacity.
@@ -120,6 +124,11 @@ ERROR_CATALOG: dict[ErrorCode, ErrorSpec] = {
         _failure(ErrorCode.LLM_STALLED, _W, "the model sent nothing in time; sent to the fallback"),
         _failure(ErrorCode.MODEL_LEAKED_TURN, _E, "the model wrote a turn into its reply; dropped"),
         _failure(ErrorCode.TTS_EXCEPTION, _E, "text-to-speech service failed"),
+        _failure(
+            ErrorCode.CALLER_VOICE_NOT_TRANSCRIBED,
+            _W,
+            "a voice was heard and no words came; the caller was asked again",
+        ),
         _failure(ErrorCode.PIPELINE_EXCEPTION, _E, "pipeline processor failed"),
         _failure(ErrorCode.CALL_TASK_FAILED, _E, "call ended with an unhandled error"),
         _failure(ErrorCode.CALLS_CUT_AT_SHUTDOWN, _W, "shutdown grace exceeded; calls cut"),
@@ -148,6 +157,10 @@ ERROR_CATALOG: dict[ErrorCode, ErrorSpec] = {
             ErrorCode.CALLER_LANGUAGE_NOT_DETECTED,
             "a final transcript came without a language; the call's language was kept",
         ),
+        _outcome(
+            ErrorCode.CALL_LANGUAGE_CHANGED,
+            "the call moved to the other language: the caller asked, or spoke it in two turns",
+        ),
         _outcome(ErrorCode.DAY_NOT_SAID, "the model asked for a day the caller never said"),
         _outcome(ErrorCode.WRITE_PROPOSAL_REFUSED, "a write proposal did not pass validation"),
         _outcome(
@@ -155,6 +168,10 @@ ERROR_CATALOG: dict[ErrorCode, ErrorSpec] = {
             "a confirmation was refused by the write guards",
             security_event=True,
             warning=True,
+        ),
+        _outcome(
+            ErrorCode.CALLER_ASKED_AGAIN_AFTER_SILENCE,
+            "nobody answered; the caller was asked again",
         ),
         _outcome(ErrorCode.CALL_ENDED_BY_SILENCE, "nobody spoke; the agent ended the call"),
         _outcome(ErrorCode.CALL_REJECTED_NO_SLOT, "no call slot free; call rejected", warning=True),

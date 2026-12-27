@@ -1,12 +1,11 @@
 """The booking functions of one call: thin steps over the scheduling backend and the write guard.
 
-Each step does its work and reports where the conversation goes next as a `Step`, as Pipecat's
-Flows examples do with a result field; `booking_graph` turns that into the next node. Nothing
-here classifies what the caller said: the model fills the arguments, and the code checks them
-against the catalog, the backend and the write guard (ADR 0011, ADR 0019).
+Each step reports where the conversation goes next as a `Step`, as Pipecat's Flows examples do
+with a result field; `booking_graph` turns that into the next node. Nothing here classifies what
+the caller said: the code checks the model's arguments (ADR 0011, ADR 0019).
 
-The call's booking state lives in this object rather than in `FlowManager.state`, the gap it
-fills: Pipecat's state is an untyped dict, and the write guard needs typed, validated values.
+The booking state lives here, not in `FlowManager.state`: that is an untyped dict, and the write
+guard needs typed, validated values.
 """
 
 from collections.abc import Callable, Mapping, Sequence
@@ -71,13 +70,12 @@ class BookingSteps:
         guard: BookingGuard,
         content: ConversationContent,
         weekly_hours: WeeklyHours,
-        today: date,
+        today: Callable[[], date],
         caller_words: Callable[[], str],
     ) -> None:
-        """`today` is the date in the business's time zone: the other day asked about when a
-        weekday does not match the date is never in the past."""
+        """`today` gives the business's date when asked: a call can cross midnight."""
         self.call_id = call_id
-        self._today = today
+        self.today = today
         self._caller_words = caller_words  # What the caller said so far: a day is checked on it.
         self._settled_days: set[date] = set()  # Worked out from the caller's words, then said.
         self._weekly_hours = weekly_hours
@@ -88,10 +86,9 @@ class BookingSteps:
         self.slot: Slot | None = None
         self.choice: TimeChoice | None = None
         self.proposal: Proposed | None = None
-        self.booked: Proposed | None = None
-        """The proposal the backend booked last: the code says it to the caller."""
+        self.booked: Proposed | None = None  # The last one booked: the code says it.
         self._done: tuple[ServiceOffering, date, time] | None = None
-        """The service, day and start booked last: a service asked for after it goes next to it."""
+        """Service, day and start booked last: a service asked for after it goes next to it."""
         self.day_question: DayQuestion | None = None
         """A weekday and a date the caller named that do not match: the code asks which."""
         self.pending: list[PendingRequest] = []
@@ -99,7 +96,7 @@ class BookingSteps:
         self._request: tuple[str, int] | None = None
         """The service id of the request being booked and the caller's turn it started on."""
         self._client_name: str | None = None
-        """The name of the last booking, for the next service: the read-back says it."""
+        """The last booking's name, for the next service: the read-back says it."""
 
     @property
     def catalog(self) -> list[ServiceOffering]:
@@ -149,8 +146,7 @@ class BookingSteps:
         return await answering(self.content, self._confirm(self.proposal))
 
     async def change_request(self, _arguments: Mapping[str, Any]) -> StepOutcome:
-        """The caller wants something else: back to the request, nothing chosen or proposed is
-        kept; the services waiting for this one still wait."""
+        """Something else is wanted: nothing chosen or proposed is kept; waiting services wait."""
         another = self.booked is not None and self.proposal is None  # The booking stands.
         said = self.content.another_appointment if another else self.content.changing
         self.slot, self.choice, self.proposal = None, None, None
@@ -199,14 +195,15 @@ class BookingSteps:
         conversation goes with it."""
         result = known or await self._backend.availability(self.call_id, service.id, asked)
         # The weekday is the code's, never the model's arithmetic (ADR 0019).
-        day = {"day": asked.isoformat(), "day_spoken": spoken_day(self.content, asked)}
+        today = self.today()
+        day = {"day": asked.isoformat(), "day_spoken": spoken_day(self.content, asked, today)}
         if isinstance(result, ClosedDay):
-            said = day_closed(self.content, asked)
+            said = day_closed(self.content, asked, today)
             return StepOutcome({"status": result.kind, **day}, Step.REQUEST, said)
         if not isinstance(result, AvailableSlots):
             return StepOutcome({"status": result.kind, **day}, None)
         if not result.slots:
-            said = day_full(self.content, asked)
+            said = day_full(self.content, asked, today)
             return StepOutcome({"status": "no_free_starts", **day}, Step.REQUEST, said)
         if start is not None and start in result.slots:
             self.slot = Slot(service, asked, start)
@@ -224,7 +221,7 @@ class BookingSteps:
         """The day asked for, worked out from the caller's words; where to go instead when they
         cannot say a day, or when the weekday named does not match the date named."""
         question = requested_day(
-            call, self.content, self._today, self._caller_words(), self._settled_days
+            call, self.content, self.today(), self._caller_words(), self._settled_days
         )
         if not isinstance(question, DayQuestion):
             if isinstance(question, date):
@@ -250,7 +247,8 @@ class BookingSteps:
         result = await self._guard.propose(slot.service.id, slot.day, slot.start, client_name)
         if isinstance(result, Proposed):  # Read back and booked with the call's name for it.
             self.proposal = result.model_copy(update={"service_name": self._said(slot.service)})
-            day = {"day": slot.day.isoformat(), "day_spoken": spoken_day(self.content, slot.day)}
+            said = spoken_day(self.content, slot.day, self.today())
+            day = {"day": slot.day.isoformat(), "day_spoken": said}
             proposed = {"service": self._said(slot.service), **day, "start": clock_time(slot.start)}
             return StepOutcome({"status": "proposed", **proposed}, Step.CONFIRM)  # No name.
         if result.reason is ProposalRefusal.SLOT_NOT_OFFERED and result.available_starts:
@@ -293,7 +291,9 @@ class BookingSteps:
             following.service, following.day, start, following.client_name, known
         )
         next_name = self._said(following.service)
-        said = booked_then(self.content, done.service_name, done.day, done.start, next_name)
+        said = booked_then(
+            self.content, done.service_name, done.day, done.start, next_name, self.today()
+        )
         if offered.said is not None:
             said = f"{said} {offered.said}"
         result = {"status": "booked", "next_service": next_name, "next": offered.result}
