@@ -93,15 +93,17 @@ def question_outcome(question: DayQuestion) -> StepOutcome:
     return StepOutcome({"status": question.reason, **dates}, Step.WHICH_DAY)
 
 
-def other_services(catalog: Sequence[ServiceOffering], service_id: str) -> list[str]:
-    """The words that name another service and not this one: a turn with one of them is about
-    that service."""
+def service_words(
+    catalog: Sequence[ServiceOffering], service_id: str
+) -> tuple[list[str], list[str]]:
+    """The words that name this service and no other, and those that name another and not this
+    one: a turn with one of those is about that service."""
     own, others = set[str](), set[str]()
     for service in catalog:
         named = own if service.id == service_id else others
         for name in (service.name, service.name_en or ""):
             named |= {word for word in plain_words(name).split() if len(word) > 3}
-    return sorted(others - own)
+    return sorted(own - others), sorted(others - own)
 
 
 def _in_the_calls_language(

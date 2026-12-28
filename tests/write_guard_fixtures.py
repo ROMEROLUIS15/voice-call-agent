@@ -21,9 +21,12 @@ EVERY_DAY_WORD = ", ".join(
         *_BRIEFING.months,
         *(phrase for phrases in _BRIEFING.relative_days.values() for phrase in phrases),
         *(str(number) for number in range(1, 32)),
+        "11:30",
+        "15:30",
     ]
 )
-"""What the caller said in tests that are not about it: every word that names a day."""
+"""What the caller said in tests that are not about it: every word that names a day, and the
+times they choose."""
 
 
 @dataclass

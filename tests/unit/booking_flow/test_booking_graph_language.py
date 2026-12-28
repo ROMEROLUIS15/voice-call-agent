@@ -22,7 +22,14 @@ from voice_call_agent.scheduling_backend.scheduling_port import SchedulingBacken
 SPANISH, ENGLISH = load_conversation_content("es"), load_conversation_content("en")
 _BRIEFING = ENGLISH.booking_briefing
 ENGLISH_DAY_WORDS = ", ".join(
-    ["también", "also", *_BRIEFING.weekdays, *(str(number) for number in range(1, 32))]
+    [
+        "también",
+        "also",
+        *_BRIEFING.weekdays,
+        *(str(number) for number in range(1, 32)),
+        "15:30",
+        "11:00",
+    ]
 )
 
 

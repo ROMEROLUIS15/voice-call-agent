@@ -65,11 +65,40 @@ class Vocabulary:
             for phrase in said
         }
         self.next_week = tuple(p for b in briefings for p in b.next_week)
+        self.weekdays_as_said = {_as_said(name): i for name, i in self.weekdays.items()}
+        self.months_as_said = {_as_said(name): i for name, i in self.months.items()}
+        self.relative_as_said = {_as_said(name): i for name, i in self.relative.items()}
         self.single = {
             field: frozenset(word for phrase in said for word in plain(phrase))
             for field, said in self.words.items()
         }
         """Each field's words one by one, for the fields that list single words."""
+        self.noon_words, self.one_words = (
+            frozenset(w for b in briefings for p in getattr(b.time_words, name) for w in plain(p))
+            for name in ("noon", "one")
+        )
+        self.lead_ends = frozenset(plain(p)[-1] for b in briefings for p in b.time_words.leads)
+        """A turn with no number, no noon and no one o'clock after a lead says no time."""
+        self.minute_links = frozenset(
+            w for b in briefings for p in (*b.time_words.past, *b.time_words.to) for w in plain(p)
+        )
+        self.lead_words = frozenset(
+            w for b in briefings for p in b.time_words.leads for w in plain(p)
+        )
+        self.day_starts = frozenset(
+            plain(p)[0]
+            for said in (self.weekdays, self.months, self.relative, self.next_week)
+            for p in said
+        )
+        """A turn with none of these and no number names no day."""
+
+
+def _text(words: Sequence[Word], start: int, end: int) -> str:
+    return " ".join(word.text for word in words[start:end])
+
+
+def _as_said(phrase: str) -> str:
+    return " ".join(plain(phrase))
 
 
 def read_turn(
@@ -79,9 +108,13 @@ def read_turn(
     turn answers a question about days, so a number alone is a day of the month."""
     words = words_of(text, vocabulary.spoken)
     said = vocabulary.words
+    named = any(word.value is not None or word.text in vocabulary.day_starts for word in words)
+    if not (named or answering):  # Most turns: no day, nothing else to read.
+        return Turn(words, [], False, [], False, False, False)
     mentions = _mentions(words, vocabulary, answering)
-    weeks = [_negated(words, start, vocabulary) for start, _ in spans(words, vocabulary.next_week)]
-    for (start, end), negated in zip(spans(words, vocabulary.next_week), weeks, strict=True):
+    said_weeks = spans(words, vocabulary.next_week)
+    weeks = [negated_before(words, start, vocabulary) for start, _ in said_weeks]
+    for (start, end), negated in zip(said_weeks, weeks, strict=True):
         _place_week(mentions, start, end, negated)
     aside = spans(words, (*said["another"], *said["opening_question"]))
     mentions = [replace(m, incidental=_incidental(words, m.start, vocabulary)) for m in mentions]
@@ -110,26 +143,19 @@ def _incidental(words: list[Word], start: int, vocabulary: Vocabulary) -> bool:
 
 def _mentions(words: list[Word], vocabulary: Vocabulary, answering: bool) -> list[Mention]:
     parts = [
-        Mention(start, end, weekday=index)
-        for name, index in vocabulary.weekdays.items()
-        for start, end in spans(words, [name])
+        Mention(start, end, weekday=vocabulary.weekdays_as_said[_text(words, start, end)])
+        for start, end in spans(words, vocabulary.weekdays)
     ]
     parts += [
-        Mention(start, end, month=index)
-        for name, index in vocabulary.months.items()
-        for start, end in spans(words, [name])
+        Mention(start, end, month=vocabulary.months_as_said[_text(words, start, end)])
+        for start, end in spans(words, vocabulary.months)
     ]
     fillers = {tuple(span) for span in spans(words, vocabulary.words["filler_days"])}
-    before = {w.text for w in words_of(" ".join(vocabulary.words["not_a_day_after"]), ())}
+    before = vocabulary.single["not_a_day_after"]
     for start, end in spans(words, vocabulary.relative):
         if start and words[start - 1].text in before:
             continue
-        phrase = " ".join(word.text for word in words[start:end])
-        offset = next(
-            days
-            for said, days in vocabulary.relative.items()
-            if " ".join(word.text for word in words_of(said, ())) == phrase
-        )
+        offset = vocabulary.relative_as_said[_text(words, start, end)]
         parts.append(Mention(start, end, offset=offset, filler=(start, end) in fillers))
     parts += _numbers(words, parts, vocabulary, answering)
     return _joined(words, sorted(parts, key=lambda part: part.start), vocabulary)
@@ -146,9 +172,9 @@ def _numbers(
     weekday_ends = {p.end for p in parts if p.weekday is not None}
     choices = spans(words, (*said["first_choice"], *said["second_choice"]))
     followers = {start for start, _ in spans(words, said["not_a_date_before"])}
-    leaders = {end for _, end in spans(words, said["time_leads"])}
-    dates = {word.text for word in words_of(" ".join(said["date_words"]), ())}
-    glue = {word.text for word in words_of(" ".join(said["glue"]), ())}
+    times = [content.booking_briefing.time_words for content in vocabulary.spoken]
+    leaders = {end for _, end in spans(words, [lead for one in times for lead in one.leads])}
+    dates, glue = vocabulary.single["date_words"], vocabulary.single["glue"]
     found = []
     for at, word in enumerate(words):
         if word.value is None or not 1 <= word.value <= 31:
@@ -182,7 +208,7 @@ def _beside_a_number(words: list[Word], at: int) -> bool:
 def _joined(words: list[Word], parts: list[Mention], vocabulary: Vocabulary) -> list[Mention]:
     """Parts side by side are one day ("martes 3 de noviembre"), marked as negated or
     corrected; a month alone names none."""
-    glue = {word.text for word in words_of(" ".join(vocabulary.words["glue"]), ())}
+    glue = vocabulary.single["glue"]
     days: list[Mention] = []
     for part in parts:
         last = days[-1] if days else None
@@ -210,16 +236,16 @@ def _joined(words: list[Word], parts: list[Mention], vocabulary: Vocabulary) -> 
         after = days[index + 1].start if index + 1 < len(days) else len(words)
         since = days[index - 1].end if index else 0
         corrects = any(since <= at < day.start or day.end <= at < after for at in corrections)
-        negated = _negated(words, day.start, vocabulary)
+        negated = negated_before(words, day.start, vocabulary)
         negated = negated or ruled_out_after(words, day.end, vocabulary)
         marked.append(replace(day, negated=negated, corrects=corrects))
     return marked
 
 
-def _negated(words: list[Word], start: int, vocabulary: Vocabulary) -> bool:
+def negated_before(words: list[Word], start: int, vocabulary: Vocabulary) -> bool:
     """A negation right before `start`, with no punctuation between: "no el martes", not
     "no, el martes"."""
-    glue = {word.text for word in words_of(" ".join(vocabulary.words["glue"]), ())}
+    glue = vocabulary.single["glue"]
     ends = {end for _, end in spans(words, vocabulary.words["negation"])}
     at = start
     while at and not words[at].after_break:

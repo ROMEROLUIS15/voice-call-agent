@@ -1,10 +1,10 @@
 """Turns where a call does not move forward, counted in a row: the third offers a way out.
 
 A stall is a turn the conversation could not use: a service the business does not offer, a day
-the code has to ask between two of, a time chosen that is not free, a read-back spoken over, or
-the model saying nothing. Normal conversation (a closed day, a time taken, a change of mind)
-moves the call on and starts the count over; the model's own slips, which the code corrects
-before the caller notices, neither count nor start it over.
+the code has to ask between two of, a time chosen that is not free or that the caller did not
+say, a read-back spoken over, or the model saying nothing. Normal conversation (a closed day, a
+time taken, a change of mind) moves the call on and starts the count over; the model's own slips,
+which the code corrects before the caller notices, neither count nor start it over.
 """
 
 from voice_call_agent.booking_flow.step_outcomes import JsonObject
@@ -15,6 +15,7 @@ STALLS = frozenset(
         "invalid_arguments",
         "not_offered",
         "read_back_repeated",
+        "time_not_said",
         "weekday_mismatch",
         "week_unclear",
         "day_corrected",

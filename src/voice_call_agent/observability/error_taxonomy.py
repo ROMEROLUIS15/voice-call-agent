@@ -61,6 +61,7 @@ class ErrorCode(StrEnum):
     DAY_NOT_SAID = "DAY_NOT_SAID"
     WEEK_UNCLEAR = "WEEK_UNCLEAR"
     DAY_CORRECTED = "DAY_CORRECTED"
+    TIME_NOT_SAID = "TIME_NOT_SAID"
     WRITE_PROPOSAL_REFUSED = "WRITE_PROPOSAL_REFUSED"
     WRITE_CONFIRMATION_REFUSED = "WRITE_CONFIRMATION_REFUSED"
     # A caller asked again (`speech_pipeline/unheard_caller.py`).
@@ -169,6 +170,10 @@ ERROR_CATALOG: dict[ErrorCode, ErrorSpec] = {
             "the call moved to the other language: the caller asked, or spoke it in two turns",
         ),
         _outcome(ErrorCode.DAY_NOT_SAID, "the model asked for a day the caller never said"),
+        _outcome(
+            ErrorCode.TIME_NOT_SAID,
+            "the model passed a time the caller's words do not leave; the free times are offered",
+        ),
         _outcome(
             ErrorCode.DAY_CORRECTED,
             "the model passed a day the caller's later words replaced or ruled out",

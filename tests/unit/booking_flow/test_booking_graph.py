@@ -252,12 +252,12 @@ async def test_a_chosen_time_that_is_not_free_is_answered_by_the_code() -> None:
     _, choose = await _run(check, service_id="haircut", day_number=TUESDAY.day)
     assert choose is not None
     call.caller_speaks()
-    result, node = await _run(_functions(choose)["select_start"], start="03:00")
-    assert result == {"status": "not_offered", "start": "03:00"}
+    result, node = await _run(_functions(choose)["select_start"], start="07:00")
+    assert result == {"status": "not_offered", "start": "07:00"}
     # The code says why and offers again; the model does not answer it in a second round.
     assert node is not None and node["name"] == Step.CHOOSE_TIME.value
     [said] = _said(node)
-    assert said.startswith("A las tres de la madrugada no se atiende: ese día el horario es")
+    assert said.startswith("A las siete de la mañana no se atiende: ese día el horario es")
     assert node.get("respond_immediately") is False
 
 
