@@ -170,6 +170,7 @@ class ConversationContent(BaseModel):
     """Takes `{business_name}`."""
     name_ask: str
     """What the code asks once a time is chosen and the name is not known yet."""
+    which_week: str  # Asks which week; takes `{coming_day}` and `{following_day}`.
     which_day: str
     """What the code asks when the weekday named does not match the date; takes `{date}`,
     `{weekday}`, `{said_day}` and `{weekday_day}`."""
@@ -208,6 +209,8 @@ class ConversationContent(BaseModel):
     language_changed: str
     anything_else: str
     language_unsupported: str
+    language_markers: tuple[str, ...]
+    """Function words that show a turn is in this language, whatever it was tagged."""
     # The goodbyes take `{business_name}`: after a booking whose caller needs nothing else, then
     # after the way out or when the caller says nothing.
     goodbye_agreed: str
@@ -231,6 +234,7 @@ class _Phrases(BaseModel):
     """Takes `{business_name}`."""
     name_ask: str
     which_day: str
+    which_week: str
     read_back: str
     read_back_then: str
     waiting_on_another_day: str
@@ -251,6 +255,7 @@ class _Phrases(BaseModel):
     language_changed: str
     anything_else: str
     language_unsupported: str
+    language_markers: tuple[str, ...]
     goodbye_agreed: str
     goodbye: str
     last_goodbye: str

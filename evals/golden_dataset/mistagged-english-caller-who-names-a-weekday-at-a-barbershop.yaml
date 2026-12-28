@@ -1,0 +1,39 @@
+id: mistagged-english-caller-who-names-a-weekday-at-a-barbershop
+title: A caller whose first sentence is Spanish goes on in English, tagged as Spanish, and names a weekday; the day is taken and the call moves to English on the second such turn (ADR 0021)
+source: practice-failure
+phase: 2
+status: active
+levels: [conversation, model]
+channel: whatsapp
+schedule: open
+business: practice-barbershop
+language: en
+turns:
+  - says: Hola, buenas tardes, quisiera una información.
+    language: es
+    asks_nothing: true
+  - says: I would like a haircut on Tuesday at three in the afternoon, under the name Ana Example.
+    language: es
+  - says: Yes, that is right, please book it.
+    language: es
+  - says: Yes, that is right.
+    language: es
+expected:
+  intent: book
+  data:
+    service: haircut
+    day: Tuesday
+    time: "15:00"
+    name: Ana Example
+  tool_call:
+    name: propose_booking
+    arguments:
+      service_id: haircut
+      day: "2026-10-27"
+      start: "15:00"
+      client_name: Ana Example
+  writes: [proposed, read_back_not_heard, booked]
+  outcome: booked
+  identity_verified: true
+  quality: [invents-nothing]
+tags: [booking, english, wrong-language-lock]

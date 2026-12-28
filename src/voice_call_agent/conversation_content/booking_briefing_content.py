@@ -23,6 +23,8 @@ class BookingBriefing(BaseModel):
     months: tuple[str, ...] = Field(min_length=12, max_length=12)
     relative_days: dict[str, tuple[str, ...]]
     """The ways a caller says `today`, `tomorrow` and `day_after_tomorrow`."""
+    next_week: tuple[str, ...]
+    """The ways a caller says a weekday is next week's, not the coming one."""
     first_of_month: str
     """How a caller names the first day of a month, besides its number."""
     today: str

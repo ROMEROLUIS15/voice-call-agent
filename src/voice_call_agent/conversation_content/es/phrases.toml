@@ -9,6 +9,9 @@ business_greeting = "Hola, gracias por llamar a {business_name}. ¿En qué te pu
 # The code asks which day when the weekday the caller named does not match the date, in the
 # same register: the date said, its real weekday, then both days to choose from.
 which_day = "El {date} es {weekday}. ¿La cita es para el {said_day} o para el {weekday_day}?"
+# The code asks which week when it cannot tell from the caller's words: the coming weekday or
+# next week's.
+which_week = "¿La cita es para el {coming_day} o para el {following_day}?"
 # The code asks whose name the appointment goes under once a time is chosen, in the same register.
 name_ask = "¿A nombre de quién sería la cita?"
 # The code reads back the proposal it validated, before the caller's yes (ADR 0019). Neither
@@ -50,7 +53,8 @@ model_silent = "Perdón, no alcancé a responder. ¿Lo repetimos?"
 # When the caller's turn brought no words: a voice that was not transcribed, or silence. Not a
 # yes-or-no question: a "yes" to it at the confirmation would read as confirming the booking.
 not_heard = "Perdón, no se escuchó la respuesta. Otra vez, por favor."
-# A caller asked for this language: what the code says when no step has a line of its own.
+# A caller asked for this language: what the code says at a step where the model does not answer
+# and that has no line of its own.
 language_changed = "Claro, sigamos en español. ¿En qué te ayudo?"
 # The same after a booking, which is never said again.
 anything_else = "¿Algo más en lo que pueda ayudar?"
@@ -66,6 +70,19 @@ last_goodbye = "Hasta luego."
 # When the scheduling backend does not answer: nothing was booked (INV-5).
 backend_unavailable = "En este momento la agenda no responde, así que la cita no quedó agendada. Lo mejor es volver a llamar más tarde."
 
+# Frequent function words of this language: a turn that holds two of them or more, and more than
+# of another language, is in this one whatever the speech-to-text tagged it (ADR 0021). Only
+# words no other language has; no names of services.
+language_markers = [
+    "el", "los", "las", "un", "una", "unos", "es", "está", "están", "estoy", "estaba",
+    "yo", "usted", "ustedes", "mi", "mis", "su", "sus", "lo", "le", "les", "se",
+    "que", "qué", "cómo", "cuándo", "dónde", "cuánto", "cuál", "quién", "porque", "pero",
+    "con", "para", "por", "sobre", "hasta", "desde", "también", "muy", "más", "menos",
+    "quiero", "quisiera", "necesito", "puedo", "puede", "podemos", "podría", "tengo", "tiene",
+    "hay", "ser", "soy", "sería", "gustaría", "hablar", "favor", "gracias", "hola", "buenos",
+    "buenas", "este", "esta", "esto", "ese", "esa", "eso", "nosotros", "ahora", "entonces",
+]
+
 # How the booking prompt states the business's date, hours and services (Monday first).
 [booking_briefing]
 weekdays = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
@@ -76,6 +93,8 @@ months = [
 # How a caller names today, tomorrow and the day after: a day the model passes is checked
 # against the caller's words.
 relative_days = { today = ["hoy", "esta tarde", "esta noche", "esta mañana", "ahorita", "ahora mismo"], tomorrow = ["mañana"], day_after_tomorrow = ["pasado mañana"] }
+# How a caller says a weekday is next week's: the model's `next_week` counts only with one.
+next_week = ["próxima semana", "semana que viene", "semana que entra", "semana próxima", "semana siguiente", "siguiente semana", "otra semana"]
 # How a caller names the first day of a month, besides its number.
 first_of_month = "primero"
 today = "{weekday} {day} de {month} de {year} ({iso_date})"

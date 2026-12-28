@@ -12,7 +12,7 @@ from pipecat.frames.frames import TranscriptionFrame
 from pipecat.processors.filters.identity_filter import IdentityFilter
 from pipecat.processors.frame_processor import FrameProcessor
 from pipecat.services.ai_service import AIService
-from pipecat.services.settings import STTSettings, TTSSettings
+from pipecat.services.settings import TTSSettings
 from pipecat.services.stt_service import STTService
 from pipecat.services.tts_service import TTSService
 from pipecat.transcriptions.language import Language
@@ -245,15 +245,10 @@ async def _a_call_whose_caller_speaks_english(
         asked.append(f"voice {locale}")
         return TTSSettings(voice=f"voice-{locale}")
 
-    def hints_for(locale: str) -> STTSettings:
-        asked.append(f"hints {locale}")
-        return STTSettings(language=locale)
-
     factories = replace(
         _pass_through_factories(),
         create_stt=lambda: stt,
         tts_settings_for=voice_for,
-        stt_settings_for=hints_for,
     )
     runner = PipecatConversationRunner(
         factories=factories,
@@ -282,7 +277,7 @@ async def test_a_bilingual_call_locks_the_callers_language_on_their_first_turn()
     both = {"es": load_conversation_content("es"), "en": load_conversation_content("en")}
     trace = await _a_call_whose_caller_speaks_english(both, asked)
     assert trace.locked_locale == "en"
-    assert asked == ["hints en", "voice en"]
+    assert asked == ["voice en"]
 
 
 async def test_the_transcript_shows_the_prompt_the_call_ended_with() -> None:

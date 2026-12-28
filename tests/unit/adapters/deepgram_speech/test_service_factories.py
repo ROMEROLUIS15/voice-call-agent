@@ -1,6 +1,6 @@
 import asyncio
 import json
-from typing import Any, cast
+from typing import cast
 from urllib.parse import parse_qs
 
 import pytest
@@ -17,7 +17,6 @@ from websockets.protocol import State
 from voice_call_agent.adapters.deepgram_speech.service_factories import (
     aura_tts_factory,
     aura_voice_for,
-    flux_language_lock,
     flux_stt_factory,
 )
 from voice_call_agent.conversation_content.content_loader import SUPPORTED_LOCALES
@@ -50,27 +49,13 @@ def test_flux_uses_the_multilingual_model_hinted_with_every_supported_language()
 @pytest.mark.parametrize(
     "model", ["flux-general-multi", "flux-general-multi-v1.0", "flux-general-multi-v1.5"]
 )
-async def test_every_multilingual_flux_version_is_sent_the_language_hints(
-    model: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Pipecat 1.14 only knows the unversioned name and drops the hints of the others, on the
-    connection and when the call is locked to a language."""
+def test_every_multilingual_flux_version_is_sent_the_language_hints(model: str) -> None:
+    """Pipecat 1.14 only knows the unversioned name and drops the hints of the others."""
     stt = flux_stt_factory(SETTINGS.model_copy(update={"stt_model": model}), BOTH)()
     assert isinstance(stt, DeepgramFluxSTTService)
     query = parse_qs(stt._build_query_string())
     assert query["model"] == [model]
     assert query["language_hint"] == ["es", "en"]
-
-    sent: list[dict[str, Any]] = []
-
-    async def send(message: dict[str, Any]) -> None:
-        sent.append(message)
-
-    monkeypatch.setattr(stt, "_transport_send_json", send)
-    locked = cast(DeepgramFluxSTTSettings, flux_language_lock("en"))
-    cast(DeepgramFluxSTTSettings, stt._settings).apply_update(locked)
-    await stt._send_configure({"language_hints"})
-    assert sent == [{"type": "Configure", "language_hints": ["en"]}]
 
 
 def test_the_english_only_flux_is_sent_no_language_hints() -> None:
@@ -102,12 +87,6 @@ def test_flux_answers_a_predicted_end_of_turn_above_the_configured_threshold() -
 def test_each_call_gets_its_own_services() -> None:
     create = flux_stt_factory(SETTINGS, BOTH)
     assert create() is not create()
-
-
-def test_a_locked_call_hints_flux_with_only_the_callers_language() -> None:
-    locked = flux_language_lock("en")
-    assert isinstance(locked, DeepgramFluxSTTSettings)
-    assert locked.language_hints == [Language.EN]
 
 
 def test_each_locale_speaks_with_its_configured_voice() -> None:

@@ -322,7 +322,7 @@ async def test_a_day_number_alone_is_the_next_date_with_it() -> None:
 
 
 async def test_a_weekday_of_next_week_is_the_one_in_the_coming_week() -> None:
-    steps = _steps(await guarded_call())
+    steps = _steps(await guarded_call(), caller_words="el miércoles de la próxima semana")
     said = {"service_id": "haircut", "weekday": "miércoles", "next_week": True}
     assert (await steps.check_availability(said)).result["day"] == "2026-11-04"
 

@@ -1,5 +1,5 @@
 id: english-caller-whose-first-sentence-is-detected-as-spanish-at-a-barbershop
-title: An English-speaking caller's first sentence is detected as Spanish; two turns detected in English move the call, which books in English (ADR 0021)
+title: An English-speaking caller's first sentence is tagged as Spanish; its words show it is English, so the call locks to English and books in it (ADR 0021)
 source: practice-failure
 phase: 2
 status: active

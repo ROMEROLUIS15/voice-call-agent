@@ -5,7 +5,7 @@ from collections.abc import AsyncGenerator, Callable, Collection, Sequence
 from pipecat.frames.frames import Frame
 from pipecat.services.deepgram.flux.stt import DeepgramFluxSTTService
 from pipecat.services.deepgram.tts import DeepgramTTSService
-from pipecat.services.settings import STTSettings, TTSSettings
+from pipecat.services.settings import TTSSettings
 from pipecat.services.stt_service import STTService
 from pipecat.services.tts_service import TTSService
 from pipecat.transcriptions.language import Language
@@ -25,8 +25,8 @@ def flux_stt_factory(
 
     Non-English speech needs the multilingual model (`flux-general-multi-v1.5`): `flux-general-en`
     only understands English and rejects `language_hint`. Each final transcript carries the
-    language Flux detected; the call locks its own on the caller's first turn
-    (`flux_language_lock`). `eot_threshold` is the confidence Flux
+    language Flux detected. Both hints stay for the whole call: narrowed to the call's language,
+    Flux can tag the other one's turns as it (ADR 0021). `eot_threshold` is the confidence Flux
     needs to end the caller's turn: Deepgram's default, 0.7, can end it on a short word followed by
     a pause, before the rest of the sentence. `eot_timeout_ms` is the silence after which Flux ends
     the turn anyway: its default, 5 s, left a caller who paused mid-sentence waiting over 6 s
@@ -52,16 +52,11 @@ def flux_stt_factory(
         )
         if settings.stt_model.startswith(_MULTILINGUAL_FLUX):
             # Pipecat 1.14 sends the language hints only to the model named here, the unversioned
-            # one; a versioned one would lose them on the connection and on the language lock.
+            # one; a versioned one would lose them.
             stt._MULTILINGUAL_MODEL = settings.stt_model
         return stt
 
     return create
-
-
-def flux_language_lock(locale: str) -> STTSettings:
-    """Flux's settings once a call is locked to the caller's language: only it as a hint."""
-    return DeepgramFluxSTTService.Settings(language_hints=[Language(locale)])
 
 
 class CharacterReportingDeepgramTTSService(DeepgramTTSService):

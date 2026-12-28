@@ -222,13 +222,12 @@ def scripted_factories(
     tts: RecordingTextToSpeech,
     create_language_model: Callable[[str], AIService],
 ) -> SpeechServiceFactories:
-    """The call's services, with a voice and speech-to-text settings per locale: the call locks
-    the caller's language as it does with Flux and Aura-2 (ADR 0021)."""
+    """The call's services, with a voice per locale: the call locks the caller's language as it
+    does with Flux and Aura-2 (ADR 0021)."""
     return SpeechServiceFactories(
         create_stt=lambda: stt,
         create_language_model=create_language_model,
         create_tts=lambda: tts,
         create_vad=SileroVADAnalyzer,
         tts_settings_for=lambda locale: TTSSettings(voice=f"scripted-{locale}"),
-        stt_settings_for=lambda locale: STTSettings(language=Language(locale)),
     )

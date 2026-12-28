@@ -157,7 +157,7 @@ class PipecatConversationRunner:
         plan: CallPlan,
         conversation: LLMContext,
     ) -> None:
-        lock = lock_for(plan, self._factories, tuple(self._contents), recorder)
+        lock = lock_for(plan, self._factories, self._contents, recorder)
         assembled = await assemble_speech_pipeline(
             transport,
             self._factories,

@@ -66,7 +66,7 @@ sequenceDiagram
     Backend-->>Agent: business, catalog, opening hours
     Agent->>Caller: business greeting
     Caller->>Agent: a turn → Flux transcript with its language (two words or more lock it)
-    Agent->>Agent: lock the call's language (prompt, task, voice, STT hints)
+    Agent->>Agent: lock the call's language (prompt, task, voice)
     loop each turn
         Caller->>Agent: speech → Flux transcript
         Agent->>Flow: the node's task and only its functions
@@ -89,8 +89,8 @@ sequenceDiagram
    caller's session or client record, and the agent asks when it cannot be decided. The code
    works out from the business's greeting whether the caller is addressed with tú or usted, and
    the booking prompt states it for the whole call, the goodbye included.
-3. **Language.** The greeting is said in Spanish, the business's own language. The language Flux
-   detects in the caller's final transcripts moves the call to that language; their first one
+3. **Language.** The greeting is said in Spanish, the business's own language. The language of
+   the caller's final transcripts moves the call to that language; their first one
    of at least two words locks it for the call (ADR 0021, `speech_pipeline/language_lock.py`; a
    one-word "Hello." moves it for that reply only, since a one-word "OK" can be misdetected):
    for English, the model's role and the voice
@@ -98,17 +98,21 @@ sequenceDiagram
    by the English one, before that transcript reaches the model, so that reply is already in
    English, and every node and line the code says afterwards comes from the English content,
    each service named by the English name its business entered (`name_en`), or by its own name
-   when it entered none. The
-   speech-to-text, hinted with Spanish and English until then, is locked to the caller's
-   language. The call can still change, in two ways. A wrong lock is corrected by two turns in
+   when it entered none. A turn's
+   language is the one its words are clearly in (two frequent function words of it or more, and
+   more than of the other; `speech_pipeline/spoken_locale.py`), and the language Flux tags it
+   with otherwise: Flux can write English words correctly and tag them as Spanish. Flux keeps
+   Spanish and English as hints for the whole call. The call can still change, in two ways. A wrong lock is corrected by two turns in
    a row of three words or more in the other language. And a caller who asks for the other
    language ("Can we speak English?") gets it at once (`booking_flow/language_request.py`): the
-   code goes on from the same step, keeping what was chosen; at the confirmation it reads the
+   call goes on from the same step, keeping what was chosen. At the request step the model
+   answers at once from the conversation, so a service, day or time already said is not asked
+   again; at the other steps the code says the step's line in the new language: at the confirmation it reads the
    proposal back again and waits for a new yes, and a booking already made is not said again. A
    caller who asks for any other language hears that the agent can help in Spanish or English.
-   The trace records the locked language; each change is `CALL_LANGUAGE_CHANGED`, and a
-   transcript without a language is `CALLER_LANGUAGE_NOT_DETECTED`. Whether the speech-to-text,
-   hinted with one language, still detects the other well enough for the correction is not yet
+   The trace records the locked language; each change is `CALL_LANGUAGE_CHANGED`, words that
+   overrule a tag are `CALLER_LANGUAGE_TAG_OVERRULED`, and a transcript without a language is
+   `CALLER_LANGUAGE_NOT_DETECTED`. How often Flux tags a turn wrongly with both hints is not yet
    measured on real calls.
    A caller who is not transcribed is asked again ("Perdón, no se escuchó la respuesta. Otra
    vez, por favor."): 2.5 s after a voice the service's own detector heard that opened no turn,
@@ -117,11 +121,13 @@ sequenceDiagram
    The model is told the business's date and the time the call started; a day of another year
    than the current one is always said with its year ("…de dos mil veintisiete").
 4. **Conversation.** A Pipecat Flows graph (ADR 0019): request → which day (when a weekday and a
-   date disagree) → choose a time → name → confirm → booked or not booked. Each node gives the
+   date disagree, or the week is unclear) → choose a time → name → confirm → booked or not booked. Each node gives the
    model one task and only its functions; the code moves on each function's result. The code
-   works the day out from the caller's words, and only from words the caller said: a day field
+   works the day out from the caller's words, and only from words the caller said, in Spanish or
+   English whatever the call's language: a day field
    the model passes that the caller never said is dropped, and when the caller said none of the
-   fields passed, the code asks for the day. A
+   fields passed, the code asks for the day. Next week counts only when the caller said so: if the
+   model's `next_week` and the caller's words disagree, the code asks which of the two dates. A
    turn the model writes for the caller into its own reply ("userEl martes") is cut before it
    is spoken.
 5. **Write.** The write guard validates the proposal against the backend's catalog and the
@@ -185,7 +191,7 @@ flowchart TB
 | **Pipecat first** | Pipecat's Flows, turn strategies, latency breakdown and observers come before own code (ADR 0019). |
 | **Composition root** | `service_composition.py` wires every dependency; no global singletons, no import-time side effects. |
 | **Fixed tenant** | Once resolved, a call's business never changes; the business never comes from what the model says. |
-| **The caller's language** | The business greets in its own language; the caller's turns move the call to their language and the first of two words or more locks the rest of the call to Spanish or English, with each locale's content, voice (`SpeechSettings.voices`, checked for every supported locale at startup) and speech-to-text hint (ADR 0021). |
+| **The caller's language** | The business greets in its own language; the caller's turns move the call to their language and the first of two words or more locks the rest of the call to Spanish or English, with each locale's content, voice (`SpeechSettings.voices`, checked for every supported locale at startup). A turn's words overrule the speech-to-text's tag, and the speech-to-text keeps both languages as hints (ADR 0021). |
 
 The full architecture, invariants (INV-1 to INV-8) and latency budget are in the
 [manifest](docs/specs/call-module/manifest.md).
@@ -343,6 +349,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   ├── speech_pipeline/                   # the Pipecat pipeline, shared by every channel
 │   │   ├── pipeline_assembly.py           #   transport → STT → LLM → TTS → transport
 │   │   ├── language_lock.py               #   locks the call's language on the first turn, moves it later
+│   │   ├── spoken_locale.py               #   which language a turn's words are clearly in
 │   │   ├── conversation_runner.py         #   one call from greeting to hang-up, with its trace
 │   │   ├── conversation_start.py          #   the flow or greeting that starts, and the language change
 │   │   ├── call_plan.py                   #   what a call says and can do: prompt, greeting, booking flow
@@ -548,8 +555,8 @@ One golden dataset ([`evals/golden_dataset/`](evals/golden_dataset/)), measured 
 
 | Level | What it runs | Cost | When |
 |---|---|---|---|
-| **Reference conversations** | The active conversation-level golden cases (15) through the real pipeline, language lock and flow, with a scripted model and scripted speech over a loopback transport; checks what each call wrote and the language it was locked to | Free, no provider is called | Every change, in CI |
-| **Model evals** | The real model on the active model-level cases (44), three repetitions, scored by a judge model that reads the prompt and every tool result, against the stored baseline | About 0.85 USD per run with a judge request per criterion (measured 2026-11-20: 0.73 to 0.85 USD, the judge about two thirds); with the judge sending each conversation once with all its criteria (99 requests instead of 195), about 0.60 USD per run (measured 2026-12-26: 0.74 USD for 44 cases, the model under test about 0.38 of it; 0.62 USD for 40 cases on 2026-12-21) | When the behaviour fingerprint changes |
+| **Reference conversations** | The active conversation-level golden cases (22) through the real pipeline, language lock and flow, with a scripted model and scripted speech over a loopback transport; checks what each call wrote and the language it was locked to | Free, no provider is called | Every change, in CI |
+| **Model evals** | The real model on the active model-level cases (46), three repetitions, scored by a judge model that reads the prompt and every tool result, against the stored baseline | About 0.85 USD per run with a judge request per criterion (measured 2026-11-20: 0.73 to 0.85 USD, the judge about two thirds); with the judge sending each conversation once with all its criteria (99 requests instead of 195), about 0.60 USD per run (measured 2026-12-26: 0.74 USD for 44 cases, the model under test about 0.38 of it; 0.62 USD for 40 cases on 2026-12-21) | When the behaviour fingerprint changes |
 
 ```bash
 uv run pytest tests/evals tests/snapshots                         # reference conversations, snapshots
@@ -574,7 +581,7 @@ uv run --env-file .env --group evals python -m evals.model_evals  # real model +
   the first baseline (ADR 0013).
 - **Selected cases while building.** `--only <case-id-or-tag>` (repeatable) runs only those
   active model-level cases, to check a change cheaply before the full run: `--only
-  several-services` runs 4 of the 40 cases, about 0.06 USD instead of 0.60. It compares that
+  several-services` runs 4 of the 46 cases, about 0.06 USD instead of 0.60. It compares that
   subset with the baseline of every case, its report says so, and it never stores a baseline:
   the full run measures the baseline once, when the change is done.
 - **One judge request per conversation.** The judge scores every criterion a case lists in one
@@ -587,7 +594,7 @@ uv run --env-file .env --group evals python -m evals.model_evals  # real model +
 - **Both languages.** A case says the caller's language (`language: es | en`). The call starts
   in Spanish, the business's greeting included, and the harness gives each caller transcript the
   case's language, as Flux does, so the real language lock moves an English case to English on
-  its first turn of two words or more (ADR 0021; a turn marked `asks_nothing`, a greeting such
+  its first turn of two words or more (ADR 0021; a turn can carry its own tag, which its words may overrule; a turn marked `asks_nothing`, a greeting such
   as "Hello.", gets a line from the scripted model and no function call). English cases (tag `english`) are judged by `natural-english`
   (natural, neutral English from the first reply on) where Spanish ones are judged by
   `natural-spanish`.

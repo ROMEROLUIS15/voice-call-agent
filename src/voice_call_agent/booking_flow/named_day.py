@@ -23,12 +23,20 @@ _DAY_FIELDS = ["weekday", "day_number", "relative_day"]
 
 @dataclass(frozen=True)
 class DayQuestion:
-    """The caller named a weekday and a date that do not match: they say which day they want."""
+    """Two days the caller may mean: they say which one they want. A weekday and a date that do
+    not match, or, with `weeks`, the weekday of this week or of the next."""
 
     said_date: date
     """The date the caller named: their day number and month, the next one from today on."""
     weekday_date: date
     """The day with the weekday the caller said, the nearest to `said_date` from today on."""
+    weeks: bool = False
+    """The two are the coming weekday (`said_date`) and next week's (`weekday_date`)."""
+
+    @property
+    def status(self) -> str:
+        """What the model is told the question is."""
+        return "week_unclear" if self.weeks else "weekday_mismatch"
 
 
 @dataclass(frozen=True)

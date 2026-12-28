@@ -13,7 +13,7 @@ The four monitors watch the `production` environment only: practice calls (`deve
 
 `CALLER_VOICE_NOT_TRANSCRIBED` (a voice heard, no words: a real failure, so the call's transaction is `internal_error` and counts for **Real failures**) points at the speech-to-text, or at noise the VAD took for a voice; `CALLER_ASKED_AGAIN_AFTER_SILENCE` is an expected outcome. It is not part of the **Provider errors** monitor. The trace's `detected_languages` shows which languages the speech-to-text heard.
 
-`CALL_LANGUAGE_CHANGED` is an expected outcome: the call moved to the other language after its lock. Its `from_locale`, `to_locale` and `cause` (`asked`: the caller asked; `two_turns`: a lock corrected) are in the log record and the error event; many `two_turns` point at the speech-to-text detecting the wrong language on first turns. `CallTrace.locked_locale` is the language the call ended in.
+`WEEK_UNCLEAR` is an expected outcome: the model's `next_week` and the caller's words disagreed, so the code asked which date (`flag_passed` says which side had it; never the words). `CALL_LANGUAGE_CHANGED` is an expected outcome: the call moved to the other language after its lock. Its `from_locale`, `to_locale` and `cause` (`asked`: the caller asked; `two_turns`: a lock corrected) are in the log record and the error event; many `two_turns` point at the speech-to-text detecting the wrong language on first turns. `CALLER_LANGUAGE_TAG_OVERRULED` is an expected outcome too: a turn's words were clearly in another language than its tag (`tagged_locale`, `words_locale`, never the words); many of them mean the speech-to-text tags turns wrongly. `CallTrace.locked_locale` is the language the call ended in.
 
 ## From an alert to the cause
 

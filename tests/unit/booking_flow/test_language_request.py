@@ -1,5 +1,6 @@
-"""A caller who asks for the other language gets it in the same call: the code goes on from the
-step the call is on by saying that step's line in it, keeping what was chosen (ADR 0021)."""
+"""A caller who asks for the other language gets it in the same call, which goes on from the step
+it is on, keeping what was chosen (ADR 0021): at the request step the model answers from the
+conversation; at every other one the code says that step's line."""
 
 from typing import Any, cast
 
@@ -75,7 +76,6 @@ def _line(content: ConversationContent, step: Step) -> str:
     """How the line the code says on resuming `step` starts."""
     service = "Haircut" if content.locale == "en" else "Corte"
     lines = {
-        Step.REQUEST: content.language_changed,
         Step.CHOOSE_TIME: "On Tuesday" if content.locale == "en" else "El martes",
         Step.NAME: content.name_ask,
         Step.CONFIRM: content.read_back.split("{")[0] + service,
@@ -89,9 +89,7 @@ def _other(locale: str) -> str:
 
 
 @pytest.mark.parametrize("to", TO)
-@pytest.mark.parametrize(
-    "step", [Step.REQUEST, Step.CHOOSE_TIME, Step.NAME, Step.CONFIRM, Step.BOOKED]
-)
+@pytest.mark.parametrize("step", [Step.CHOOSE_TIME, Step.NAME, Step.CONFIRM, Step.BOOKED])
 async def test_the_code_goes_on_from_the_step_in_the_language_asked_for(
     step: Step, to: str
 ) -> None:
@@ -108,6 +106,17 @@ async def test_the_code_goes_on_from_the_step_in_the_language_asked_for(
     if step is Step.BOOKED:  # The booking is never said or made again.
         assert _said(node) == [CONTENTS[to].anything_else]
     assert await call.backend.upcoming_appointments(CALL_ID) == booked_before
+
+
+@pytest.mark.parametrize("to", TO)
+async def test_at_the_request_step_the_model_answers_at_once_in_the_new_language(to: str) -> None:
+    graph = await _at(Step.REQUEST, await guarded_call(), _other(to))
+    _, _, node = await _ask(graph, to)
+    assert node is not None and node.get("name") == Step.REQUEST.value
+    assert node.get("respond_immediately") is True  # What was asked is not asked again.
+    assert _said(node) == []
+    [task] = node["task_messages"]
+    assert task["content"] == CONTENTS[to].booking_flow.tasks.request
 
 
 @pytest.mark.parametrize("to", TO)
@@ -213,5 +222,6 @@ async def test_a_goodbye_spoken_over_to_change_language_goes_back_to_what_else_i
     graph.node(Step.END)  # After a booking, or a caller who ends the call without one.
     _, _, node = await _ask(graph, "en")
     assert node is not None and node.get("name") == after.value
-    line = ENGLISH.anything_else if after is Step.BOOKED else ENGLISH.language_changed
-    assert _said(node) == [line]
+    answers = after is Step.REQUEST  # With nothing booked, the model goes on itself.
+    assert node.get("respond_immediately") is answers
+    assert _said(node) == ([] if answers else [ENGLISH.anything_else])
