@@ -35,6 +35,10 @@ if TYPE_CHECKING:
 
 JUDGE_MODEL = "google/gemini-3.6-flash"
 """Pinned (ADR 0010), OpenRouter's id; another provider than the model under test's."""
+JUDGE_RATE = "floor"
+"""OpenRouter's cheapest rate first: the same model at half the price and a lower priority (its
+`flex` tier), and the standard rate when that one does not answer (2026-12-28). Only the judge
+uses it: the model under test goes the way a call does."""
 JUDGE_MAX_TOKENS = 4096
 """Caps each judge answer (a few hundred tokens, room left for the judge's reasoning). OpenRouter
 reserves credit for every request in flight by its `max_tokens`: uncapped, the judge's requests
@@ -56,6 +60,10 @@ _JUDGE_RETRIES = {
     "DEEPEVAL_RETRY_MAX_ATTEMPTS": "6",
     "DEEPEVAL_RETRY_INITIAL_SECONDS": "2",
     "DEEPEVAL_RETRY_CAP_SECONDS": "60",
+    # The cheapest rate answers late. DeepEval's default gave an answer 26 s with these retries:
+    # one cut short would be paid for and asked again.
+    "DEEPEVAL_PER_ATTEMPT_TIMEOUT_SECONDS_OVERRIDE": "180",
+    "DEEPEVAL_PER_TASK_TIMEOUT_SECONDS_OVERRIDE": "1200",
 }
 
 
@@ -196,7 +204,7 @@ class AllCriteriaJudge:
         from deepeval.models import OpenRouterModel
 
         self._model = OpenRouterModel(
-            model=model,
+            model=f"{model}:{JUDGE_RATE}",
             api_key=api_key,
             temperature=0,
             generation_kwargs={"max_tokens": JUDGE_MAX_TOKENS},

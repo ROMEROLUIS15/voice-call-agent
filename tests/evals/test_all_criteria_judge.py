@@ -1,9 +1,15 @@
 """The judge scores every criterion of a conversation in one request, each on its own, on the
 same 0 to 10 scale divided by ten that DeepEval's conversational G-Eval gives the run today."""
 
+import os
+import sys
+from types import ModuleType
+
 import pytest
 
 from evals.judge_scoring import (
+    JUDGE_MODEL,
+    AllCriteriaJudge,
     CriterionVerdict,
     JudgeScore,
     JudgeVerdicts,
@@ -49,3 +55,20 @@ def test_an_answer_missing_or_adding_a_criterion_is_not_a_score() -> None:
 def test_a_score_outside_zero_to_ten_is_refused() -> None:
     with pytest.raises(ValueError):
         CriterionVerdict(criterion="invents-nothing", reason="r", score=11)
+
+
+def test_the_judge_asks_for_the_cheapest_rate_of_the_pinned_model_and_waits_for_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: dict[str, object] = {}
+    models = ModuleType("deepeval.models")
+    setattr(models, "OpenRouterModel", lambda **options: asked.update(options))  # noqa: B010
+    monkeypatch.setitem(sys.modules, "deepeval.models", models)
+    monkeypatch.setattr(os, "environ", dict(os.environ))
+    AllCriteriaJudge("a-key")
+    assert asked["model"] == f"{JUDGE_MODEL}:floor"
+    # The low-priority rate answers late: cut short, an answer is paid for and asked again.
+    attempt = float(os.environ["DEEPEVAL_PER_ATTEMPT_TIMEOUT_SECONDS_OVERRIDE"])
+    task = float(os.environ["DEEPEVAL_PER_TASK_TIMEOUT_SECONDS_OVERRIDE"])
+    assert attempt >= 120
+    assert task >= attempt * int(os.environ["DEEPEVAL_RETRY_MAX_ATTEMPTS"])
