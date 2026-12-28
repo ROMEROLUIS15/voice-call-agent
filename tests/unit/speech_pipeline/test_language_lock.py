@@ -1,6 +1,6 @@
 """The call's language is locked on the caller's first final transcript of at least two words,
 before that transcript reaches the model, so the reply to that turn is already in that language;
-two clear turns in a row in the other language correct a lock."""
+two clear turns in a row in the other language correct a lock. A turn's words overrule its tag."""
 
 import pytest
 from openai.types.chat import (
@@ -12,17 +12,17 @@ from pipecat.frames.frames import (
     InterimTranscriptionFrame,
     LLMMessagesTransformFrame,
     LLMUpdateSettingsFrame,
-    STTUpdateSettingsFrame,
     TranscriptionFrame,
     TTSUpdateSettingsFrame,
 )
 from pipecat.processors.aggregators.llm_context import LLMContext
-from pipecat.services.settings import LLMSettings, STTSettings, TTSSettings
+from pipecat.services.settings import LLMSettings, TTSSettings
 from pipecat.tests.utils import run_test
 from pipecat.transcriptions.language import Language
 
 from tests.browser_peer import reported_error_codes
 from voice_call_agent.booking_flow.language_request import LanguageAnswer
+from voice_call_agent.conversation_content.content_loader import load_supported_contents
 from voice_call_agent.speech_pipeline.language_lock import (
     LanguageLock,
     ModelInstructions,
@@ -31,6 +31,9 @@ from voice_call_agent.speech_pipeline.language_lock import (
 )
 
 SUPPORTED = ("es", "en")
+MARKERS = {
+    locale: content.language_markers for locale, content in load_supported_contents().items()
+}
 
 
 def _final(text: str, language: Language | None) -> TranscriptionFrame:
@@ -56,16 +59,15 @@ class _Switches:
         switch = language_switch(
             instructions_in=self.instructions_in,
             tts_settings_for=lambda locale: TTSSettings(voice=f"voice-{locale}"),
-            stt_settings_for=lambda locale: STTSettings(language=locale),
             on_locked=self.locked.append,
         )
-        return LanguageLock(locale=starting_locale, supported=SUPPORTED, switch=switch)
+        return LanguageLock(locale=starting_locale, markers=MARKERS, switch=switch)
 
 
 async def test_an_english_first_turn_switches_the_call_before_its_transcript_goes_on() -> None:
     switches = _Switches()
     first = _final("I'd like a haircut", Language.EN_US)
-    down, up = await run_test(
+    down, _ = await run_test(
         switches.lock(),
         frames_to_send=[first],
         expected_down_frames=[
@@ -74,7 +76,7 @@ async def test_an_english_first_turn_switches_the_call_before_its_transcript_goe
             TTSUpdateSettingsFrame,
             TranscriptionFrame,
         ],
-        expected_up_frames=[STTUpdateSettingsFrame],
+        expected_up_frames=[],
     )
     role, task, voice, transcript = down
     assert isinstance(role, LLMUpdateSettingsFrame)
@@ -85,9 +87,6 @@ async def test_an_english_first_turn_switches_the_call_before_its_transcript_goe
     assert isinstance(voice, TTSUpdateSettingsFrame)
     assert isinstance(voice.delta, TTSSettings) and voice.delta.voice == "voice-en"
     assert transcript is first
-    [hints] = up
-    assert isinstance(hints, STTUpdateSettingsFrame)
-    assert isinstance(hints.delta, STTSettings) and hints.delta.language == "en"
     assert switches.locked == ["en"]
 
 
@@ -103,7 +102,7 @@ async def test_a_short_turn_in_the_other_language_leaves_a_locked_call_alone() -
             TranscriptionFrame,
             TranscriptionFrame,  # Two words switch nothing back.
         ],
-        expected_up_frames=[STTUpdateSettingsFrame],
+        expected_up_frames=[],
     )
     assert switches.locked == ["en"]
     assert switches.told == ["en"]
@@ -114,7 +113,7 @@ async def test_a_one_word_turn_switches_without_locking_and_the_first_longer_tur
     # locks it: a misdetected one-word turn costs one reply, never the whole call.
     switches = _Switches()
     with reported_error_codes() as codes:
-        _, up = await run_test(
+        await run_test(
             switches.lock(),
             frames_to_send=[
                 _final("Hello.", Language.EN),
@@ -130,14 +129,11 @@ async def test_a_one_word_turn_switches_without_locking_and_the_first_longer_tur
                 TTSUpdateSettingsFrame,
                 TranscriptionFrame,
             ],
-            expected_up_frames=[STTUpdateSettingsFrame],
+            expected_up_frames=[],
         )
     assert codes == []  # A short turn is no failure of the detection.
     assert switches.told == ["en", "es"]
     assert switches.locked == ["es"]
-    [hints] = up
-    assert isinstance(hints, STTUpdateSettingsFrame)
-    assert isinstance(hints.delta, STTSettings) and hints.delta.language == "es"
 
 
 async def test_a_one_word_turn_in_the_calls_language_changes_nothing() -> None:
@@ -162,7 +158,7 @@ async def test_the_switch_puts_the_new_task_in_place_of_the_earlier_ones() -> No
             TTSUpdateSettingsFrame,
             TranscriptionFrame,
         ],
-        expected_up_frames=[STTUpdateSettingsFrame],
+        expected_up_frames=[],
     )
     task = down[1]
     assert isinstance(task, LLMMessagesTransformFrame)
@@ -190,13 +186,13 @@ async def test_the_switch_puts_the_new_task_in_place_of_the_earlier_ones() -> No
     ]
 
 
-async def test_a_first_turn_in_the_calls_language_only_locks_the_speech_to_text() -> None:
+async def test_a_first_turn_in_the_calls_language_only_locks_the_call() -> None:
     switches = _Switches()
     await run_test(
         switches.lock(),
         frames_to_send=[_final("Quiero un corte", Language.ES)],
         expected_down_frames=[TranscriptionFrame],
-        expected_up_frames=[STTUpdateSettingsFrame],
+        expected_up_frames=[],
     )
     assert switches.locked == ["es"]
     assert switches.told == []  # The model, its task and the voice stay as they are.
@@ -220,7 +216,7 @@ async def test_a_transcript_without_a_language_is_reported_and_keeps_the_locale(
             switches.lock(),
             frames_to_send=[_final("mm", None), _final("Quiero un corte", Language.ES)],
             expected_down_frames=[TranscriptionFrame, TranscriptionFrame],
-            expected_up_frames=[STTUpdateSettingsFrame],  # Locked on the next turn with one.
+            expected_up_frames=[],
         )
     assert codes == ["CALLER_LANGUAGE_NOT_DETECTED"]
     assert switches.locked == ["es"]
@@ -262,7 +258,7 @@ async def test_two_turns_in_a_row_in_the_other_language_move_a_locked_call(
 
 async def test_the_correction_switches_the_call_before_the_second_turn_goes_on() -> None:
     second = _final(*ENGLISH_TURN)
-    down, up = await run_test(
+    down, _ = await run_test(
         _Switches().lock(),
         frames_to_send=[_final(*SPANISH_TURN), _final(*ENGLISH_TURN), second],
         expected_down_frames=[
@@ -273,12 +269,9 @@ async def test_the_correction_switches_the_call_before_the_second_turn_goes_on()
             TTSUpdateSettingsFrame,
             TranscriptionFrame,
         ],
-        expected_up_frames=[STTUpdateSettingsFrame, STTUpdateSettingsFrame],
+        expected_up_frames=[],
     )
     assert down[-1] is second
-    hints = up[-1]
-    assert isinstance(hints, STTUpdateSettingsFrame)
-    assert isinstance(hints.delta, STTSettings) and hints.delta.language == "en"
 
 
 async def test_a_turn_in_the_calls_language_starts_the_count_over() -> None:
@@ -302,7 +295,7 @@ async def test_a_turn_under_three_words_neither_counts_nor_starts_over() -> None
 async def test_a_turn_without_a_supported_language_neither_counts_nor_moves(
     language: Language | None,
 ) -> None:
-    unknown = ("mm and so on then", language)
+    unknown = ("mm, hmm, ehm, hmm", language)
     switches, codes = await _heard(SPANISH_TURN, unknown, unknown)
     assert switches.locked == ["es"] and codes == []
     switches, _ = await _heard(SPANISH_TURN, ENGLISH_TURN, unknown, ENGLISH_TURN)
@@ -323,6 +316,9 @@ async def test_a_corrected_call_can_be_corrected_again_by_the_same_rule() -> Non
         ("en", LanguageAnswer.MOVED, ["es", "en"]),
         ("en-US", LanguageAnswer.MOVED, ["es", "en"]),
         ("English", LanguageAnswer.MOVED, ["es", "en"]),
+        ("inglés", LanguageAnswer.MOVED, ["es", "en"]),  # The model may name it in Spanish.
+        ("Ingles", LanguageAnswer.MOVED, ["es", "en"]),
+        ("español", LanguageAnswer.SAME, ["es"]),
         ("es", LanguageAnswer.SAME, ["es"]),
         ("fr", LanguageAnswer.UNSUPPORTED, ["es"]),
         ("klingon", LanguageAnswer.UNSUPPORTED, ["es"]),
@@ -357,3 +353,59 @@ async def test_asking_before_the_lock_locks_the_language_asked_for() -> None:
     await run_test(lock, frames_to_send=[_final("English.", Language.EN)])
     assert await lock.ask("en") is LanguageAnswer.MOVED
     assert switches.locked == ["en"]
+
+
+MISTAGGED_ENGLISH = ("I would like a haircut", Language.ES)
+MISTAGGED_SPANISH = ("Quiero un corte para hoy", Language.EN)
+
+
+@pytest.mark.parametrize(
+    ("turn", "locked"),
+    [(MISTAGGED_ENGLISH, "en"), (MISTAGGED_SPANISH, "es")],
+    ids=["english-tagged-spanish", "spanish-tagged-english"],
+)
+async def test_the_words_of_the_first_turn_overrule_its_tag(
+    turn: tuple[str, Language], locked: str
+) -> None:
+    switches, codes = await _heard(turn)
+    assert switches.locked == [locked]
+    assert codes == ["CALLER_LANGUAGE_TAG_OVERRULED"]
+
+
+async def test_two_mistagged_turns_in_the_other_language_move_a_locked_call() -> None:
+    once, _ = await _heard(SPANISH_TURN, MISTAGGED_ENGLISH)
+    assert once.locked == ["es"]
+    twice, codes = await _heard(SPANISH_TURN, MISTAGGED_ENGLISH, MISTAGGED_ENGLISH)
+    assert twice.locked == ["es", "en"]
+    assert codes.count("CALL_LANGUAGE_CHANGED") == 1
+    assert codes.count("CALLER_LANGUAGE_TAG_OVERRULED") == 2
+
+
+async def test_a_mistagged_short_greeting_moves_the_reply_without_locking() -> None:
+    switches, _ = await _heard(("Hello please", Language.ES))
+    assert switches.told == ["en"] and switches.locked == ["en"]
+    switches, _ = await _heard(("Hello.", Language.ES))  # One word: the tag decides.
+    assert switches.told == []
+
+
+@pytest.mark.parametrize("language", [None, Language.FR], ids=["undetected", "unsupported"])
+async def test_clear_words_decide_a_turn_without_a_supported_tag(
+    language: Language | None,
+) -> None:
+    switches, codes = await _heard(("I would like a haircut", language))
+    assert switches.locked == ["en"]
+    missing = language is None
+    assert codes == ["CALLER_LANGUAGE_NOT_DETECTED" if missing else "CALLER_LANGUAGE_TAG_OVERRULED"]
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Quiero el Haircut and beard",
+        "Para el señor Will Smith",
+        "Para Juan de la Cruz, please",
+    ],
+)
+async def test_a_spanish_turn_with_english_words_in_it_stays_spanish(words: str) -> None:
+    switches, codes = await _heard(SPANISH_TURN, (words, Language.ES), (words, Language.ES))
+    assert switches.locked == ["es"] and switches.told == [] and codes == []

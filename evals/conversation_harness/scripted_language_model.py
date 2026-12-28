@@ -46,6 +46,7 @@ class ScriptedLanguageModel(LLMService):
         locale: str = DEFAULT_LOCALE,
         asks_nothing: Collection[str] = (),
         asks_for: Mapping[str, str] | None = None,
+        asked_already: Collection[str] = (),
     ) -> None:
         super().__init__(settings=complete_settings(LLMSettings, system_instruction=system_prompt))
         self.system_prompt = system_prompt
@@ -64,6 +65,11 @@ class ScriptedLanguageModel(LLMService):
         """What the caller says that asks for nothing yet (a greeting): answered with a line."""
         self._asks_for = asks_for or {}
         """What the caller says that asks to speak a language, and that language."""
+        self._asked_already = asked_already
+        """What the caller says that holds a request nothing was done with yet: taken up from the
+        conversation once the call is in the language they asked for."""
+        self._asked_for_language = False
+        """This model's last answer was `change_language`."""
 
     async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:
         await super().process_frame(frame, direction)
@@ -79,8 +85,10 @@ class ScriptedLanguageModel(LLMService):
         ]
         if self._answers_after_s:
             await asyncio.sleep(self._answers_after_s)
+        resumed, self._asked_for_language = self._asked_for_language, False
         call = self._language_call_due(messages, frame.context)
-        if call := call or self._tool_call_due(messages, frame.context):
+        self._asked_for_language = call is not None
+        if call := call or self._tool_call_due(messages, frame.context, resumed):
             # The reply comes after the tool's result. A line said with the call ends its
             # response before the call runs, in the order a provider's response arrives.
             if self._says_before_calls:
@@ -105,12 +113,13 @@ class ScriptedLanguageModel(LLMService):
         return _call("change_language", {"language": language}, context)
 
     def _tool_call_due(
-        self, messages: list[dict[str, object]], context: LLMContext
+        self, messages: list[dict[str, object]], context: LLMContext, resumed: bool
     ) -> FunctionCallFromLLM | None:
         """The function the booking flow's current node offers for the write, if it is due.
 
         A caller turn that asks for nothing yet is answered with a line. The availability check,
-        with the name the caller said, answers each other caller turn of the request step;
+        with the name the caller said, answers each other caller turn of the request step, and the
+        model's run after a language change when a request is waiting (`asked_already`);
         the proposal is made as soon as its node offers it (the name step, when the name was not
         taken with the check); the confirmation answers each caller turn after the read-back,
         until one is to a read-back heard whole.
@@ -125,7 +134,8 @@ class ScriptedLanguageModel(LLMService):
         turn = len(self.caller_messages)
         # The request step offers only the availability check: answered on the first turn, and
         # again when the code asked the caller for a day they had not said.
-        if offered == {"check_availability"} and after_caller:
+        waiting = resumed and any(said in self._asked_already for said in self.caller_messages)
+        if offered == {"check_availability"} and (after_caller or waiting):
             arguments = {key: write[key] for key in ("service_id", "start", "client_name")}
             # Every name of the day (today or tomorrow, its weekday, its number and month): the
             # code keeps those the caller said and works the date out from them.

@@ -13,7 +13,7 @@ from pipecat.processors.aggregators.llm_response_universal import (
 )
 from pipecat.processors.frame_processor import FrameProcessor
 from pipecat.services.ai_service import AIService
-from pipecat.services.settings import STTSettings, TTSSettings
+from pipecat.services.settings import TTSSettings
 from pipecat.services.stt_service import STTService
 from pipecat.services.tts_service import TTSService
 from pipecat.services.websocket_service import WebsocketService
@@ -58,10 +58,8 @@ class SpeechServiceFactories:
     create_tts: Callable[[], TTSService]
     create_vad: Callable[[], VADAnalyzer]
     tts_settings_for: Callable[[str], TTSSettings] | None = None
-    """The voice of each locale. With `stt_settings_for`, lets a call lock the caller's language;
-    without them, every call stays in the default locale."""
-    stt_settings_for: Callable[[str], STTSettings] | None = None
-    """The speech-to-text's settings once a call is locked to a locale."""
+    """The voice of each locale: lets a call move to the caller's language; without it, every
+    call stays in the default locale."""
 
 
 async def assemble_speech_pipeline(

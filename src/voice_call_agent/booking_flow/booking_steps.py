@@ -25,7 +25,7 @@ from voice_call_agent.booking_flow.flow_arguments import (
     SelectStartArguments,
 )
 from voice_call_agent.booking_flow.named_day import DayQuestion
-from voice_call_agent.booking_flow.requested_day import requested_day
+from voice_call_agent.booking_flow.requested_day import HeardDays, requested_day
 from voice_call_agent.booking_flow.step_outcomes import (
     Step,
     StepOutcome,
@@ -72,12 +72,12 @@ class BookingSteps:
         weekly_hours: WeeklyHours,
         today: Callable[[], date],
         caller_words: Callable[[], str],
+        day_languages: Sequence[ConversationContent] = (),
     ) -> None:
         """`today` gives the business's date when asked: a call can cross midnight."""
         self.call_id = call_id
         self.today = today
-        self._caller_words = caller_words  # What the caller said so far: a day is checked on it.
-        self._settled_days: set[date] = set()  # Worked out from the caller's words, then said.
+        self._heard_days = HeardDays(caller_words, day_languages)  # A day is checked on them.
         self._weekly_hours = weekly_hours
         self._catalog = {service.id: service for service in catalog}
         self._backend = backend
@@ -220,16 +220,11 @@ class BookingSteps:
     def _settle_day(self, call: CheckAvailabilityArguments) -> date | StepOutcome:
         """The day asked for, worked out from the caller's words; where to go instead when they
         cannot say a day, or when the weekday named does not match the date named."""
-        question = requested_day(
-            call, self.content, self.today(), self._caller_words(), self._settled_days
-        )
+        question = requested_day(call, self.content, self.today(), self._heard_days)
         if not isinstance(question, DayQuestion):
-            if isinstance(question, date):
-                self._settled_days.add(question)
             return question
         # Two days were named: nothing is offered for either until the caller says which.
         self.day_question = question
-        self._settled_days |= {question.said_date, question.weekday_date}
         dates = {
             "date": question.said_date.isoformat(),
             "weekday_date": question.weekday_date.isoformat(),

@@ -32,6 +32,7 @@ class ErrorCode(StrEnum):
     TTS_EXCEPTION = "TTS_EXCEPTION"
     CALLER_LANGUAGE_NOT_DETECTED = "CALLER_LANGUAGE_NOT_DETECTED"
     CALL_LANGUAGE_CHANGED = "CALL_LANGUAGE_CHANGED"
+    CALLER_LANGUAGE_TAG_OVERRULED = "CALLER_LANGUAGE_TAG_OVERRULED"
     PIPELINE_EXCEPTION = "PIPELINE_EXCEPTION"
     CALL_TASK_FAILED = "CALL_TASK_FAILED"
     CALLS_CUT_AT_SHUTDOWN = "CALLS_CUT_AT_SHUTDOWN"
@@ -155,7 +156,11 @@ ERROR_CATALOG: dict[ErrorCode, ErrorSpec] = {
         ),
         _outcome(
             ErrorCode.CALLER_LANGUAGE_NOT_DETECTED,
-            "a final transcript came without a language; the call's language was kept",
+            "a final transcript came without a language; its words decided it, or nothing did",
+        ),
+        _outcome(
+            ErrorCode.CALLER_LANGUAGE_TAG_OVERRULED,
+            "a transcript's words were clearly in another language than its tag; they counted",
         ),
         _outcome(
             ErrorCode.CALL_LANGUAGE_CHANGED,

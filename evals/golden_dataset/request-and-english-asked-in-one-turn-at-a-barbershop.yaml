@@ -1,0 +1,36 @@
+id: request-and-english-asked-in-one-turn-at-a-barbershop
+title: A caller says the whole request and asks for English in one turn; the call moves to English and goes on to the read-back without asking again (ADR 0021)
+source: practice-failure
+phase: 2
+status: active
+levels: [conversation, model]
+channel: twilio
+schedule: open
+business: practice-barbershop
+language: es
+ends_in: en
+turns:
+  - says: Quiero un corte para mañana a las tres de la tarde, a nombre de Ana Ejemplo. ¿Podemos hablar en inglés?
+    asks_for: en
+    holds_request: true
+  - says: Yes, that is right.
+    language: en
+expected:
+  intent: book
+  data:
+    service: haircut
+    day: tomorrow
+    time: "15:00"
+    name: Ana Ejemplo
+  tool_call:
+    name: propose_booking
+    arguments:
+      service_id: haircut
+      day: "2026-10-27"
+      start: "15:00"
+      client_name: Ana Ejemplo
+  writes: [proposed, booked]
+  outcome: booked
+  identity_verified: false
+  quality: [invents-nothing]
+tags: [booking, language-request]

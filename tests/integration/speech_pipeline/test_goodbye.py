@@ -152,9 +152,9 @@ async def test_no_answer_after_the_booking_gets_the_goodbye_and_the_call_ends(
 
 class _AsksForAnother(ScriptedLanguageModel):
     def _tool_call_due(
-        self, messages: list[dict[str, object]], context: LLMContext
+        self, messages: list[dict[str, object]], context: LLMContext, resumed: bool
     ) -> FunctionCallFromLLM | None:
-        call = super()._tool_call_due(messages, context)
+        call = super()._tool_call_due(messages, context, resumed)
         if call is not None and self.caller_messages[-1] == _ANOTHER:
             return FunctionCallFromLLM(
                 function_name="new_request", tool_call_id="another", arguments={}, context=context

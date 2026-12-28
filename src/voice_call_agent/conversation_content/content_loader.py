@@ -208,6 +208,8 @@ class ConversationContent(BaseModel):
     language_changed: str
     anything_else: str
     language_unsupported: str
+    language_markers: tuple[str, ...]
+    """Function words that show a turn is in this language, whatever it was tagged."""
     # The goodbyes take `{business_name}`: after a booking whose caller needs nothing else, then
     # after the way out or when the caller says nothing.
     goodbye_agreed: str
@@ -251,6 +253,7 @@ class _Phrases(BaseModel):
     language_changed: str
     anything_else: str
     language_unsupported: str
+    language_markers: tuple[str, ...]
     goodbye_agreed: str
     goodbye: str
     last_goodbye: str

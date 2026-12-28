@@ -153,6 +153,7 @@ async def a_booking_call(
     contents: dict[str, ConversationContent] | None = None,
     locale: str = "es",
     asks_for: Mapping[str, str] | None = None,
+    asked_already: Collection[str] = (),
 ) -> AsyncIterator[BookingCall]:
     """`contents` are the locales the call may move to; `locale` is the one the caller's words
     for the day are in."""
@@ -174,6 +175,7 @@ async def a_booking_call(
             asks_nothing=asks_nothing,
             locale=locale,
             asks_for=asks_for,
+            asked_already=asked_already,
         )
 
     runner = PipecatConversationRunner(

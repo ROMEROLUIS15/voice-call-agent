@@ -9,7 +9,7 @@ from voice_call_agent.conversation_content.content_loader import load_supported_
 from voice_call_agent.scheduling_backend.scheduling_models import CallOutcome
 from voice_call_agent.speech_pipeline.unheard_caller import CallerWaits
 
-_MISHEARD = "Hello there, I have a question."
+_MISHEARD = "Good morning, quick question."  # No words that show its language.
 _FIRST_IN_ENGLISH = "Are you open for walk ins?"
 _REQUEST = "A haircut tomorrow at four in the afternoon, my name is Ana Example."
 

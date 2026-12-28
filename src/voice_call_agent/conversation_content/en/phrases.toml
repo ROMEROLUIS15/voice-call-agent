@@ -49,7 +49,8 @@ model_silent = "Sorry, I did not manage to answer. Could you say that again?"
 # When the caller's turn brought no words: a voice that was not transcribed, or silence. Not a
 # yes-or-no question: a "yes" to it at the confirmation would read as confirming the booking.
 not_heard = "Sorry, I didn't hear your answer. Could you say it again?"
-# A caller asked for this language: what the code says when no step has a line of its own.
+# A caller asked for this language: what the code says at a step where the model does not answer
+# and that has no line of its own.
 language_changed = "Of course, we can go on in English. How can I help you?"
 # The same after a booking, which is never said again.
 anything_else = "Is there anything else I can help you with?"
@@ -64,6 +65,18 @@ goodbye = "Thank you for calling {business_name}. Goodbye."
 last_goodbye = "Goodbye."
 # When the scheduling backend does not answer: nothing was booked (INV-5).
 backend_unavailable = "The schedule is not responding right now, so the appointment was not booked. It is best to call back later."
+
+# Frequent function words of this language: a turn that holds two of them or more, and more than
+# of another language, is in this one whatever the speech-to-text tagged it (ADR 0021). Only
+# words no other language has; no names of services.
+language_markers = [
+    "the", "an", "i", "i'm", "i'd", "i'll", "i've", "you", "you're", "your", "my", "we", "they",
+    "it", "it's", "is", "are", "was", "that", "that's", "this", "these", "those", "there",
+    "what", "what's", "when", "where", "how", "which", "who", "why",
+    "would", "could", "should", "will", "does", "don't", "can't", "isn't", "want", "need",
+    "like", "have", "for", "with", "from", "to", "of", "at", "on", "in", "about",
+    "and", "but", "not", "if", "yes", "please", "thank", "thanks", "hello", "speak", "book",
+]
 
 # How the booking prompt states the business's date, hours and services (Monday first).
 [booking_briefing]

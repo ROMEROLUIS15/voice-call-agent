@@ -50,7 +50,8 @@ model_silent = "Perdón, no alcancé a responder. ¿Lo repetimos?"
 # When the caller's turn brought no words: a voice that was not transcribed, or silence. Not a
 # yes-or-no question: a "yes" to it at the confirmation would read as confirming the booking.
 not_heard = "Perdón, no se escuchó la respuesta. Otra vez, por favor."
-# A caller asked for this language: what the code says when no step has a line of its own.
+# A caller asked for this language: what the code says at a step where the model does not answer
+# and that has no line of its own.
 language_changed = "Claro, sigamos en español. ¿En qué te ayudo?"
 # The same after a booking, which is never said again.
 anything_else = "¿Algo más en lo que pueda ayudar?"
@@ -65,6 +66,19 @@ goodbye = "Gracias por llamar a {business_name}. Hasta luego."
 last_goodbye = "Hasta luego."
 # When the scheduling backend does not answer: nothing was booked (INV-5).
 backend_unavailable = "En este momento la agenda no responde, así que la cita no quedó agendada. Lo mejor es volver a llamar más tarde."
+
+# Frequent function words of this language: a turn that holds two of them or more, and more than
+# of another language, is in this one whatever the speech-to-text tagged it (ADR 0021). Only
+# words no other language has; no names of services.
+language_markers = [
+    "el", "los", "las", "un", "una", "unos", "es", "está", "están", "estoy", "estaba",
+    "yo", "usted", "ustedes", "mi", "mis", "su", "sus", "lo", "le", "les", "se",
+    "que", "qué", "cómo", "cuándo", "dónde", "cuánto", "cuál", "quién", "porque", "pero",
+    "con", "para", "por", "sobre", "hasta", "desde", "también", "muy", "más", "menos",
+    "quiero", "quisiera", "necesito", "puedo", "puede", "podemos", "podría", "tengo", "tiene",
+    "hay", "ser", "soy", "sería", "gustaría", "hablar", "favor", "gracias", "hola", "buenos",
+    "buenas", "este", "esta", "esto", "ese", "esa", "eso", "nosotros", "ahora", "entonces",
+]
 
 # How the booking prompt states the business's date, hours and services (Monday first).
 [booking_briefing]
