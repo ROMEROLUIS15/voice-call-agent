@@ -96,7 +96,8 @@ class HeardTimes:
         vocabulary = self._vocabulary
         said: list[_Heard] = []
         elsewhere: list[_Heard] = []
-        """Times of turns that name only another service."""
+        """Times said of another service, or of several: these count for this one only when it
+        has none of its own ("a haircut and a shave at eleven")."""
         owned = False
         for index, text in enumerate(turns):
             if not (times := times_said(text, vocabulary)):
@@ -107,9 +108,9 @@ class HeardTimes:
             mine, theirs = spans(words, own), spans(words, others)
             named = tuple(start for start, _ in theirs)
             for one in times:
-                if theirs and not mine:
+                if (theirs and not mine) or _nearer(one, theirs, mine):
                     elsewhere.append(_Heard(index, one, aside, named, words))
-                elif not _nearer(one, theirs, mine):  # A time said for another service.
+                else:
                     owned = owned or bool(mine)
                     said.append(_Heard(index, one, aside, named, words))
         if not owned:  # None said for this one: a change of service keeps the time said.
