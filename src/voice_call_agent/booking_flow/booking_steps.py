@@ -73,11 +73,12 @@ class BookingSteps:
         today: Callable[[], date],
         caller_words: Callable[[], str],
         day_languages: Sequence[ConversationContent] = (),
+        turns: Callable[[], Sequence[str]] = lambda: (),
     ) -> None:
         """`today` gives the business's date when asked: a call can cross midnight."""
         self.call_id = call_id
         self.today = today
-        self._heard_days = HeardDays(caller_words, day_languages)  # A day is checked on them.
+        self._heard_days = HeardDays(caller_words, day_languages, turns=turns)
         self._weekly_hours = weekly_hours
         self._catalog = {service.id: service for service in catalog}
         self._backend = backend
@@ -90,7 +91,7 @@ class BookingSteps:
         self._done: tuple[ServiceOffering, date, time] | None = None
         """Service, day and start booked last: a service asked for after it goes next to it."""
         self.day_question: DayQuestion | None = None
-        """A weekday and a date the caller named that do not match: the code asks which."""
+        """Two days the caller may mean: the code asks which."""
         self.pending: list[PendingRequest] = []
         """Services asked for besides the one being booked, booked next in order."""
         self._request: tuple[str, int] | None = None
@@ -229,7 +230,7 @@ class BookingSteps:
             "date": question.said_date.isoformat(),
             "weekday_date": question.weekday_date.isoformat(),
         }
-        return StepOutcome({"status": "weekday_mismatch", **dates}, Step.WHICH_DAY)
+        return StepOutcome({"status": question.status, **dates}, Step.WHICH_DAY)
 
     def _offer_times(
         self, service: ServiceOffering, day: date, starts: list[time], taken: time | None

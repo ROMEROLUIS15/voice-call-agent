@@ -9,6 +9,9 @@ business_greeting = "Hola, gracias por llamar a {business_name}. ¿En qué te pu
 # The code asks which day when the weekday the caller named does not match the date, in the
 # same register: the date said, its real weekday, then both days to choose from.
 which_day = "El {date} es {weekday}. ¿La cita es para el {said_day} o para el {weekday_day}?"
+# The code asks which week when it cannot tell from the caller's words: the coming weekday or
+# next week's.
+which_week = "¿La cita es para el {coming_day} o para el {following_day}?"
 # The code asks whose name the appointment goes under once a time is chosen, in the same register.
 name_ask = "¿A nombre de quién sería la cita?"
 # The code reads back the proposal it validated, before the caller's yes (ADR 0019). Neither
@@ -90,6 +93,8 @@ months = [
 # How a caller names today, tomorrow and the day after: a day the model passes is checked
 # against the caller's words.
 relative_days = { today = ["hoy", "esta tarde", "esta noche", "esta mañana", "ahorita", "ahora mismo"], tomorrow = ["mañana"], day_after_tomorrow = ["pasado mañana"] }
+# How a caller says a weekday is next week's: the model's `next_week` counts only with one.
+next_week = ["próxima semana", "semana que viene", "semana que entra", "semana próxima", "semana siguiente", "siguiente semana", "otra semana"]
 # How a caller names the first day of a month, besides its number.
 first_of_month = "primero"
 today = "{weekday} {day} de {month} de {year} ({iso_date})"

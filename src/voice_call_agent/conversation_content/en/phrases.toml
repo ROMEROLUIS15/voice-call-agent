@@ -9,6 +9,9 @@ business_greeting = "Hi, thanks for calling {business_name}. How can I help you?
 # The code asks which day when the weekday the caller named does not match the date: the date
 # said, its real weekday, then both days to choose from.
 which_day = "{date} is a {weekday}. Is the appointment for {said_day} or for {weekday_day}?"
+# The code asks which week when it cannot tell from the caller's words: the coming weekday or
+# next week's.
+which_week = "Is the appointment for {coming_day} or for {following_day}?"
 # The code asks whose name the appointment goes under once a time is chosen.
 name_ask = "Whose name should the appointment be under?"
 # The code reads back the proposal it validated, before the caller's yes (ADR 0019).
@@ -88,6 +91,8 @@ months = [
 # How a caller names today, tomorrow and the day after: a day the model passes is checked
 # against the caller's words.
 relative_days = { today = ["today", "this morning", "this afternoon", "this evening", "tonight", "right now"], tomorrow = ["tomorrow"], day_after_tomorrow = ["the day after tomorrow", "day after tomorrow"] }
+# How a caller says a weekday is next week's: the model's `next_week` counts only with one.
+next_week = ["next week", "following week"]
 # How a caller names the first day of a month, besides its number.
 first_of_month = "first"
 today = "{weekday}, {month} {day}, {year} ({iso_date})"

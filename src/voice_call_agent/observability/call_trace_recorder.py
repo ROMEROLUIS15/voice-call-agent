@@ -2,7 +2,7 @@
 
 import time
 from collections import Counter
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 
 from pipecat.observers.base_observer import BaseObserver
@@ -74,6 +74,11 @@ class CallTraceRecorder:
     def caller_words(self) -> str:
         """Everything the caller said so far: a day the model passes is checked against it."""
         return " ".join(self._usage.caller_words)
+
+    @property
+    def caller_transcripts(self) -> Sequence[str]:
+        """The caller's final transcripts in order."""
+        return tuple(self._usage.caller_words)
 
     def record_write(self, decision: WriteDecision) -> None:
         self._writes.append(decision)

@@ -59,6 +59,7 @@ class ErrorCode(StrEnum):
     # The agent's tools and the write guards.
     TOOL_ARGUMENTS_INVALID = "TOOL_ARGUMENTS_INVALID"
     DAY_NOT_SAID = "DAY_NOT_SAID"
+    WEEK_UNCLEAR = "WEEK_UNCLEAR"
     WRITE_PROPOSAL_REFUSED = "WRITE_PROPOSAL_REFUSED"
     WRITE_CONFIRMATION_REFUSED = "WRITE_CONFIRMATION_REFUSED"
     # A caller asked again (`speech_pipeline/unheard_caller.py`).
@@ -167,6 +168,10 @@ ERROR_CATALOG: dict[ErrorCode, ErrorSpec] = {
             "the call moved to the other language: the caller asked, or spoke it in two turns",
         ),
         _outcome(ErrorCode.DAY_NOT_SAID, "the model asked for a day the caller never said"),
+        _outcome(
+            ErrorCode.WEEK_UNCLEAR,
+            "the model and the caller's words disagreed on next week; the caller was asked",
+        ),
         _outcome(ErrorCode.WRITE_PROPOSAL_REFUSED, "a write proposal did not pass validation"),
         _outcome(
             ErrorCode.WRITE_CONFIRMATION_REFUSED,

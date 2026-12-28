@@ -24,7 +24,7 @@ def _asked(call_in: ConversationContent, words: str, **day: object) -> object:
     return requested_day(call, call_in, TODAY, HeardDays(lambda: words, ALL))
 
 
-def _languages() -> Iterator[tuple[ConversationContent, ConversationContent, ConversationContent]]:
+def _languages() -> Iterator[tuple[ConversationContent, ...]]:
     """The call's language, the one the caller said the day in, and the one of the name the
     model passes."""
     return product(ALL, repeat=3)
@@ -37,7 +37,7 @@ def _next(number: int, month: int | None = None) -> date:
 
 
 def test_every_weekday_this_week_and_next() -> None:
-    wrong = []
+    wrong: list[tuple[object, ...]] = []
     for call_in, said, passed in _languages():
         for index in range(7):
             name = passed.booking_briefing.weekdays[index]
@@ -46,13 +46,14 @@ def test_every_weekday_this_week_and_next() -> None:
             following = TODAY + timedelta(days=7 - TODAY.weekday() + index)
             if (got := _asked(call_in, words, weekday=name)) != coming:
                 wrong.append((call_in.locale, words, name, got))
-            if (got := _asked(call_in, words, weekday=name, next_week=True)) != following:
+            late = f"{words} {said.booking_briefing.next_week[0]}"
+            if (got := _asked(call_in, late, weekday=name, next_week=True)) != following:
                 wrong.append((call_in.locale, words, name, "next week", got))
     assert wrong == []
 
 
 def test_no_weekday_counts_for_another_in_any_language() -> None:
-    wrong = []
+    wrong: list[tuple[object, ...]] = []
     for call_in, said, passed in _languages():
         for index, other in product(range(7), repeat=2):
             words = said.booking_briefing.weekdays[other]
@@ -64,7 +65,7 @@ def test_no_weekday_counts_for_another_in_any_language() -> None:
 
 
 def test_every_month() -> None:
-    wrong = []
+    wrong: list[tuple[object, ...]] = []
     for call_in, said, passed in _languages():
         for index in range(12):
             words = f"15 {said.booking_briefing.months[index]}"
@@ -76,7 +77,7 @@ def test_every_month() -> None:
 
 
 def test_a_month_never_said_is_left_out_of_the_day_said() -> None:
-    wrong = []
+    wrong: list[tuple[object, ...]] = []
     for call_in, said, passed in _languages():
         for index in range(12):
             other = said.booking_briefing.months[(index + 1) % 12]
@@ -93,7 +94,7 @@ def test_a_month_never_said_is_left_out_of_the_day_said() -> None:
 
 
 def test_every_day_of_the_month_however_it_is_written() -> None:
-    wrong = []
+    wrong: list[tuple[object, ...]] = []
     for call_in, said in product(ALL, repeat=2):
         moments = said.spoken_moments
         for number in range(1, 32):
@@ -107,7 +108,7 @@ def test_every_day_of_the_month_however_it_is_written() -> None:
 
 
 def test_every_way_of_naming_a_day_from_today() -> None:
-    wrong = []
+    wrong: list[tuple[object, ...]] = []
     for call_in, said, passed in _languages():
         for key, phrases in said.booking_briefing.relative_days.items():
             expected = TODAY + timedelta(days=RELATIVE_DAYS[key])
@@ -120,7 +121,7 @@ def test_every_way_of_naming_a_day_from_today() -> None:
 
 
 def test_a_weekday_and_a_date_that_disagree_are_asked_whatever_language_each_is_in() -> None:
-    wrong = []
+    wrong: list[tuple[object, ...]] = []
     for call_in, said, other in _languages():
         for index in range(7):
             # The 4th of November 2026 is a Wednesday (index 2).

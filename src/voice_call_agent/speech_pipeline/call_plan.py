@@ -224,6 +224,7 @@ def _booking_graph(
         today=today,
         caller_words=lambda: recorder.caller_words,
         day_languages=day_languages,
+        turns=lambda: recorder.caller_transcripts,
     )
     return BookingGraph(
         steps=steps,

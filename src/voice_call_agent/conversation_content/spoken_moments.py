@@ -70,6 +70,17 @@ def which_day_question(
     )
 
 
+def which_week_question(
+    content: ConversationContent, coming: date, following: date, today: date
+) -> str:
+    """'¿La cita es para el martes veintisiete de octubre o para el martes tres de
+    noviembre?': this week's and next week's dates of the weekday named."""
+    return content.which_week.format(
+        coming_day=spoken_day(content, coming, today),
+        following_day=spoken_day(content, following, today),
+    )
+
+
 def proposal_read_back(
     content: ConversationContent,
     service: str,
