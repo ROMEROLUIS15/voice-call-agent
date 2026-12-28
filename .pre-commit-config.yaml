@@ -25,7 +25,9 @@ repos:
         stages: [manual]
       - id: pytest
         name: pytest with the coverage threshold
-        entry: uv run pytest --cov
+        # Most of the time is simulated calls waiting in real time, not computing: more workers
+        # than processors, and an idle one takes tests from a busy one.
+        entry: uv run pytest --cov -n 8 --dist worksteal
         language: system
         pass_filenames: false
         stages: [manual]
