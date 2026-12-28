@@ -688,7 +688,7 @@ git status    # no .env, token, key or credential file staged
 
 | Workflow | Runs |
 |---|---|
-| `ci.yml` | The quality gate on every push and pull request (required checks) |
+| `ci.yml` | The quality gate on every pull request, and on pushes to `main` and `evals-batch`; the tests run in eight parallel workers |
 | `evals.yml` | The model evals when a pull request into `main` changes the behaviour fingerprint, and on demand (needs the `OPENROUTER_API_KEY` secret); not required, but a pull request is not merged with it failing |
 | `provider-reachability.yml` | On demand: checks the runners reach every provider |
 | `text-to-speech-comparison.yml` | The voice comparison on demand and when it changes (needs the `DEEPGRAM_API_KEY` secret) |

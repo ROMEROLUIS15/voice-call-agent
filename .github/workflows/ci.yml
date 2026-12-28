@@ -4,8 +4,11 @@ name: CI
 #   uv run pre-commit run --all-files --hook-stage manual
 # All jobs are required checks in the branch protection of `main` (ADR 0012).
 
+# A pull request's branch is checked once, by its pull request, not again by its push.
+
 on:
   push:
+    branches: [main, evals-batch]
   pull_request:
 
 permissions:
