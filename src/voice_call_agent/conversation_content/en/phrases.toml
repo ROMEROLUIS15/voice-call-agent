@@ -9,9 +9,9 @@ business_greeting = "Hi, thanks for calling {business_name}. How can I help you?
 # The code asks which day when the weekday the caller named does not match the date: the date
 # said, its real weekday, then both days to choose from.
 which_day = "{date} is a {weekday}. Is the appointment for {said_day} or for {weekday_day}?"
-# The code asks which week when it cannot tell from the caller's words: the coming weekday or
-# next week's.
-which_week = "Is the appointment for {coming_day} or for {following_day}?"
+# The code asks between two days when the caller's words leave both: a day corrected, or the
+# coming weekday and next week's.
+which_of_two = "Is the appointment for {first_day} or for {second_day}?"
 # The code asks whose name the appointment goes under once a time is chosen.
 name_ask = "Whose name should the appointment be under?"
 # The code reads back the proposal it validated, before the caller's yes (ADR 0019).
@@ -113,6 +113,58 @@ VES = "bolívares"
 EUR = "euros"
 COP = "Colombian pesos"
 MXN = "Mexican pesos"
+
+# The words around a day that tell which day the caller means (`day_words` in the content).
+[booking_briefing.day_words]
+correction = ["no", "actually", "sorry", "instead", "rather", "i mean", "make it", "scratch that", "change"]
+negation = ["not", "not on", "instead of", "rather than", "can't do", "cannot do", "can't", "cannot", "except", "day but", "time but", "can't make it", "can't make", "can't come"]
+negation_after = ["no", "not", "doesn't", "does not", "don't", "can't", "cannot", "won't", "will not", "isn't", "is not"]
+limits = ["until", "till", "before", "after"]
+other_matters = ["birthday", "my number", "my phone"]
+another = ["also", "another appointment", "another service", "as well"]
+opening_question = ["are you open", "do you open", "you open", "open on", "do you work"]
+glue = ["the", "on", "of", "this", "a"]
+date_words = ["the"]
+not_a_day_after = []
+filler_days = ["right now"]
+first_choice = ["the first", "first one", "the former", "the earlier"]
+second_choice = ["the second", "second one", "the last", "last one", "the latter", "the other", "the later", "next one"]
+this_week = ["this week", "this", "coming"]
+not_a_date_before = ["in the morning", "in the afternoon", "in the evening", "at night", "am", "pm", "o'clock", "thirty", "fifteen", "hours", "minutes", "people", "one", "ones", "available"]
+
+# The words around a number that tell which time the caller said (`time_words` in the content).
+[booking_briefing.time_words]
+am = ["am", "in the morning", "this morning"]
+pm = ["pm", "in the afternoon", "this afternoon", "in the evening", "this evening", "at night", "tonight"]
+night = ["at night", "tonight"]
+noon = ["noon", "midday"]
+one = []
+leads = ["at", "around", "about"]
+follows = ["o'clock", "sharp", "am", "pm", "in the morning", "in the afternoon", "in the evening", "at night"]
+past = []
+to = []
+past_before = ["past", "after"]
+to_before = ["to", "till"]
+fractions = { "half" = 30, "quarter" = 15 }
+units = ["minutes", "people", "appointments", "services", "dollars", "euros"]
+hours = ["hours"]
+people = ["we are", "there are"]
+earliest = ["the first", "first one", "the earliest", "earliest", "the earlier", "earlier one"]
+second = ["the second", "second one"]
+third = ["the third", "third one"]
+latest = ["the last", "last one", "the latest", "latest", "the later", "later one"]
+that_one = ["that one", "that time", "that works"]
+bounds = ["after", "before", "until", "from", "between"]
+either = ["or"]
+of_before = ["of"]
+counters = ["my", "our", "for", "we are", "have"]
+not_counted = ["is", "works", "thanks", "this", "yes", "suits", "sounds"]
+middle = ["middle one", "the middle", "in the middle"]
+part_am = ["morning"]
+part_pm = ["afternoon", "evening"]
+yes = ["yes", "yeah", "yep", "sure", "ok", "okay", "fine", "that's fine", "perfect", "great", "sounds good", "works for me", "that works for me", "book it", "go ahead", "i'll take it", "let's do that"]
+courtesy = ["please", "thanks", "thank you", "then"]
+name_leads = ["my name is", "under", "i'm"]
 
 # How dates and times are said aloud (the read-back, a day in a tool's result).
 [spoken_moments]

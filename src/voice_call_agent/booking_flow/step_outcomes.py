@@ -16,6 +16,7 @@ from voice_call_agent.scheduling_backend.scheduling_errors import (
     SchedulingBackendError,
     SchedulingBackendUnavailableError,
 )
+from voice_call_agent.write_guards.booking_guard import ConfirmationRefusal
 
 JsonObject = dict[str, Any]  # Any: a JSON value, as function results travel to the model.
 
@@ -63,6 +64,19 @@ def backend_unavailable(content: ConversationContent) -> StepOutcome:
     """Nothing was booked: the code says so and the call ends (INV-5)."""
     said = content.backend_unavailable
     return StepOutcome({"status": "backend_unavailable"}, Step.NOT_BOOKED, said)
+
+
+def confirmation_refused(content: ConversationContent, reason: str) -> StepOutcome:
+    """Why nothing was booked on the caller's yes, and where the conversation goes. A write the
+    backend refused (a slot taken since it was offered) goes back to the request."""
+    if reason == ConfirmationRefusal.CALLER_HAS_NOT_ANSWERED:
+        return StepOutcome({"status": "waiting_for_the_answer"}, None)
+    if reason == ConfirmationRefusal.READ_BACK_NOT_HEARD:  # Spoken over: read again.
+        again = content.read_back_again
+        return StepOutcome({"status": "read_back_repeated"}, Step.CONFIRM, again)
+    if reason == ConfirmationRefusal.BACKEND_UNAVAILABLE:
+        return backend_unavailable(content)
+    return StepOutcome({"status": "slot_taken"}, Step.REQUEST, content.slot_taken)
 
 
 async def answering(content: ConversationContent, work: Awaitable[StepOutcome]) -> StepOutcome:

@@ -170,7 +170,7 @@ class ConversationContent(BaseModel):
     """Takes `{business_name}`."""
     name_ask: str
     """What the code asks once a time is chosen and the name is not known yet."""
-    which_week: str  # Asks which week; takes `{coming_day}` and `{following_day}`.
+    which_of_two: str  # Asks between two days; takes `{first_day}` and `{second_day}`.
     which_day: str
     """What the code asks when the weekday named does not match the date; takes `{date}`,
     `{weekday}`, `{said_day}` and `{weekday_day}`."""
@@ -234,7 +234,7 @@ class _Phrases(BaseModel):
     """Takes `{business_name}`."""
     name_ask: str
     which_day: str
-    which_week: str
+    which_of_two: str
     read_back: str
     read_back_then: str
     waiting_on_another_day: str

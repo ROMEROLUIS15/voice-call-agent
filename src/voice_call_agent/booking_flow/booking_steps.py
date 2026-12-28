@@ -25,14 +25,20 @@ from voice_call_agent.booking_flow.flow_arguments import (
     SelectStartArguments,
 )
 from voice_call_agent.booking_flow.named_day import DayQuestion
-from voice_call_agent.booking_flow.requested_day import HeardDays, requested_day
+from voice_call_agent.booking_flow.requested_day import (
+    HeardDays,
+    question_outcome,
+    requested_day,
+    service_words,
+)
 from voice_call_agent.booking_flow.step_outcomes import (
     Step,
     StepOutcome,
     answering,
-    backend_unavailable,
+    confirmation_refused,
     validated_arguments,
 )
+from voice_call_agent.booking_flow.time_check import HeardTimes
 from voice_call_agent.conversation_content.content_loader import ConversationContent
 from voice_call_agent.conversation_content.spoken_moments import (
     booked_then,
@@ -51,7 +57,6 @@ from voice_call_agent.scheduling_backend.scheduling_port import SchedulingBacken
 from voice_call_agent.write_guards.booking_guard import (
     Booked,
     BookingGuard,
-    ConfirmationRefusal,
     ProposalRefusal,
     Proposed,
     clock_time,
@@ -79,6 +84,7 @@ class BookingSteps:
         self.call_id = call_id
         self.today = today
         self._heard_days = HeardDays(caller_words, day_languages, turns=turns)
+        self._times = HeardTimes(caller_words, turns, day_languages or (content,))
         self._weekly_hours = weekly_hours
         self._catalog = {service.id: service for service in catalog}
         self._backend = backend
@@ -122,16 +128,20 @@ class BookingSteps:
         if self._guard.caller_turns() <= self.choice.offered_at_turn:
             # The model picked a time the caller has not chosen yet: the caller chooses it.
             return StepOutcome({"status": "waiting_for_the_choice"}, None)
-        if call.start not in self.choice.starts:  # The code says why, and the nearest free times.
-            choice, start = self.choice, call.start
+        choice, words = self.choice, service_words(self.catalog, self.choice.service.id)
+        start = self._times.chosen(call.start, choice, *words)
+        if start is None:  # The caller's words leave no time: they choose among the same ones.
+            self._offer_times(choice.service, choice.day, choice.starts, None)
+            return StepOutcome({"status": "time_not_said"}, Step.CHOOSE_TIME)
+        if start not in choice.starts:  # The code says why, and the nearest free times.
             self._offer_times(choice.service, choice.day, choice.starts, start)
             return StepOutcome(
                 {"status": "not_offered", "start": clock_time(start)}, Step.CHOOSE_TIME
             )
-        self.slot = Slot(self.choice.service, self.choice.day, call.start)
+        self.slot = Slot(self.choice.service, self.choice.day, start)
         if (name := call.client_name or self._client_name) is not None:
             return await answering(self.content, self._propose(self.slot, name))
-        return StepOutcome({"status": "selected", "start": clock_time(call.start)}, Step.NAME)
+        return StepOutcome({"status": "selected", "start": clock_time(start)}, Step.NAME)
 
     async def propose_booking(self, arguments: Mapping[str, Any]) -> StepOutcome:
         call = validated_arguments(ProposeBookingArguments, arguments)
@@ -167,6 +177,8 @@ class BookingSteps:
         asked = self._settle_day(call)
         if isinstance(asked, StepOutcome):
             return asked
+        words, hours = service_words(self.catalog, service.id), self._weekly_hours.on(asked)
+        call = call.model_copy(update={"start": self._times.requested(call.start, hours, *words)})
         if adds and self._request is not None:
             # Asked again, it waits once, with what was said last.
             waiting = [waiting for waiting in self.pending if waiting.service.id != service.id]
@@ -221,16 +233,13 @@ class BookingSteps:
     def _settle_day(self, call: CheckAvailabilityArguments) -> date | StepOutcome:
         """The day asked for, worked out from the caller's words; where to go instead when they
         cannot say a day, or when the weekday named does not match the date named."""
-        question = requested_day(call, self.content, self.today(), self._heard_days)
+        others = service_words(self.catalog, call.service_id)[1]
+        question = requested_day(call, self.content, self.today(), self._heard_days, others)
         if not isinstance(question, DayQuestion):
             return question
         # Two days were named: nothing is offered for either until the caller says which.
         self.day_question = question
-        dates = {
-            "date": question.said_date.isoformat(),
-            "weekday_date": question.weekday_date.isoformat(),
-        }
-        return StepOutcome({"status": question.status, **dates}, Step.WHICH_DAY)
+        return question_outcome(question)
 
     def _offer_times(
         self, service: ServiceOffering, day: date, starts: list[time], taken: time | None
@@ -262,16 +271,10 @@ class BookingSteps:
             if not self.pending:
                 return StepOutcome({"status": "booked"}, Step.BOOKED)
             return await self._book_the_next(proposal)
-        if result.reason == ConfirmationRefusal.CALLER_HAS_NOT_ANSWERED:
-            return StepOutcome({"status": "waiting_for_the_answer"}, None)
-        if result.reason == ConfirmationRefusal.READ_BACK_NOT_HEARD:  # Spoken over: read again.
-            again = self.content.read_back_again
-            return StepOutcome({"status": "read_back_repeated"}, Step.CONFIRM, again)
-        if result.reason == ConfirmationRefusal.BACKEND_UNAVAILABLE:
-            return backend_unavailable(self.content)
-        # The backend refused the write, such as a slot taken since it was offered.
-        self.slot, self.proposal = None, None
-        return StepOutcome({"status": "slot_taken"}, Step.REQUEST, self.content.slot_taken)
+        refused = confirmation_refused(self.content, result.reason)
+        if refused.result["status"] == "slot_taken":
+            self.slot, self.proposal = None, None
+        return refused
 
     async def _book_the_next(self, done: Proposed) -> StepOutcome:
         """The code says the booking is done and goes on with the next service asked for: on

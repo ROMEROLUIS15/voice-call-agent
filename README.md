@@ -121,13 +121,17 @@ sequenceDiagram
    The model is told the business's date and the time the call started; a day of another year
    than the current one is always said with its year ("…de dos mil veintisiete").
 4. **Conversation.** A Pipecat Flows graph (ADR 0019): request → which day (when a weekday and a
-   date disagree, or the week is unclear) → choose a time → name → confirm → booked or not booked. Each node gives the
+   date disagree, or the words leave two days) → choose a time → name → confirm → booked or not booked. Each node gives the
    model one task and only its functions; the code moves on each function's result. The code
    works the day out from the caller's words, and only from words the caller said, in Spanish or
    English whatever the call's language: a day field
    the model passes that the caller never said is dropped, and when the caller said none of the
-   fields passed, the code asks for the day. Next week counts only when the caller said so: if the
-   model's `next_week` and the caller's words disagree, the code asks which of the two dates. A
+   fields passed, the code asks for the day. The caller's latest words about a day
+   win: a day they replaced, or next week where the model and the words disagree, is asked about,
+   and the answer is read from their words. A time counts only when the caller said it and has not
+   replaced it: otherwise the code offers the free times, and "the first one" or "the last one" is
+   read from the times offered. Words the content does not list lead to a question, never to the day
+   or time the caller replaced, and the third question in a row offers the way out. A
    turn the model writes for the caller into its own reply ("userEl martes") is cut before it
    is spoken.
 5. **Write.** The write guard validates the proposal against the backend's catalog and the
@@ -370,6 +374,12 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── function_schemas.py            #   the functions as the model receives them
 │   │   ├── requested_day.py               #   the day asked for, worked out from the caller's words
 │   │   ├── said_day.py                    #   whether the caller said the day the model passes
+│   │   ├── spoken_words.py                #   a transcript as words, with the numbers said in it
+│   │   ├── day_mentions.py                #   the days each turn of the caller names
+│   │   ├── day_correction.py              #   whether the caller's later words replaced a day
+│   │   ├── said_time.py                   #   the times each turn of the caller says
+│   │   ├── time_check.py                  #   whether the time the model passes is one the words leave
+│   │   ├── offered_time.py                #   which offered time the words choose without saying it
 │   │   ├── named_day.py                   #   a weekday and a date that must match
 │   │   ├── free_ranges.py                 #   free starts as ranges, and why a time is not among them
 │   │   ├── spoken_free_times.py           #   the free starts in words, for the model and for the caller
@@ -555,7 +565,7 @@ One golden dataset ([`evals/golden_dataset/`](evals/golden_dataset/)), measured 
 
 | Level | What it runs | Cost | When |
 |---|---|---|---|
-| **Reference conversations** | The active conversation-level golden cases (22) through the real pipeline, language lock and flow, with a scripted model and scripted speech over a loopback transport; checks what each call wrote and the language it was locked to | Free, no provider is called | Every change, in CI |
+| **Reference conversations** | The active conversation-level golden cases (23) through the real pipeline, language lock and flow, with a scripted model and scripted speech over a loopback transport; checks what each call wrote and the language it was locked to | Free, no provider is called | Every change, in CI |
 | **Model evals** | The real model on the active model-level cases (46), three repetitions, scored by a judge model that reads the prompt and every tool result, against the stored baseline | About 0.85 USD per run with a judge request per criterion (measured 2026-11-20: 0.73 to 0.85 USD, the judge about two thirds); with the judge sending each conversation once with all its criteria (99 requests instead of 195), about 0.60 USD per run (measured 2026-12-26: 0.74 USD for 44 cases, the model under test about 0.38 of it; 0.62 USD for 40 cases on 2026-12-21) | When the behaviour fingerprint changes |
 
 ```bash
@@ -581,7 +591,7 @@ uv run --env-file .env --group evals python -m evals.model_evals  # real model +
   the first baseline (ADR 0013).
 - **Selected cases while building.** `--only <case-id-or-tag>` (repeatable) runs only those
   active model-level cases, to check a change cheaply before the full run: `--only
-  several-services` runs 4 of the 46 cases, about 0.06 USD instead of 0.60. It compares that
+  several-services` runs 5 of the 49 cases, about 0.06 USD instead of 0.60. It compares that
   subset with the baseline of every case, its report says so, and it never stores a baseline:
   the full run measures the baseline once, when the change is done.
 - **One judge request per conversation.** The judge scores every criterion a case lists in one
