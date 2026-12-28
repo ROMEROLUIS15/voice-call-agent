@@ -14,8 +14,9 @@ from voice_call_agent.write_guards.booking_guard import BookingGuard
 TUESDAY = MONDAY + timedelta(days=1)
 CALL_ID = "CA-barber"
 _BRIEFING = load_conversation_content().booking_briefing
-EVERY_DAY_WORD = " ".join(
+EVERY_DAY_WORD = ", ".join(
     [
+        "también",  # Something asked besides: none of these days or times replaces another.
         *_BRIEFING.weekdays,
         *_BRIEFING.months,
         *(phrase for phrases in _BRIEFING.relative_days.values() for phrase in phrases),

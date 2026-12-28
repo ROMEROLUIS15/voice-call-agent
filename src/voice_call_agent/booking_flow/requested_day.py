@@ -4,8 +4,17 @@ as the caller said them, in whichever loaded language."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
+from voice_call_agent.booking_flow.day_correction import (
+    AnotherDay,
+    Retracted,
+    answered,
+    next_week_said,
+    replaced_by,
+    turns_read,
+)
+from voice_call_agent.booking_flow.day_mentions import Turn, Vocabulary
 from voice_call_agent.booking_flow.flow_arguments import CheckAvailabilityArguments
 from voice_call_agent.booking_flow.named_day import (
     DayQuestion,
@@ -21,10 +30,11 @@ from voice_call_agent.booking_flow.said_day import (
     relative_day_phrases,
     said_day,
 )
-from voice_call_agent.booking_flow.step_outcomes import StepOutcome
+from voice_call_agent.booking_flow.step_outcomes import Step, StepOutcome
 from voice_call_agent.conversation_content.content_loader import ConversationContent
 from voice_call_agent.observability.error_reporting import report_error
 from voice_call_agent.observability.error_taxonomy import ErrorCode
+from voice_call_agent.scheduling_backend.scheduling_models import ServiceOffering
 
 
 @dataclass
@@ -40,7 +50,11 @@ class HeardDays:
     settled: set[date] = field(default_factory=set)
     """Days worked out from the caller's words earlier in the call and said by the code."""
     open_question: DayQuestion | None = None
-    """The question the code asked last and no day has answered: either of its days is taken."""
+    """The question the code asked last and no day has answered."""
+    asked_at: int = 0
+    """How many turns the caller had said when it was asked: the answer comes after."""
+    asked_for: str = ""
+    """The id of the service whose day was asked."""
 
 
 def requested_day(
@@ -48,20 +62,46 @@ def requested_day(
     content: ConversationContent,
     today: date,
     heard_days: HeardDays,
+    others: Sequence[str] = (),
 ) -> date | DayQuestion | StepOutcome:
     """The day asked for; the question to ask when the words leave two days (a weekday and a
-    date that do not match, or an unclear week); or the outcome to report when the words name no
-    day, or none the caller said.
+    date that do not match, a day corrected or an unclear week); or the outcome to report when
+    the words name no day, or none the caller said.
 
     A day said by the code earlier counts as said: "el mismo día" passed as the day the code
-    said is that day."""
-    day = _asked_day(_in_the_calls_language(call, content, heard_days), content, today, heard_days)
-    heard_days.open_question = day if isinstance(day, DayQuestion) else None
+    said is that day. `others` are the names of the other services."""
+    named = _in_the_calls_language(call, content, heard_days)
+    day = _asked_day(named, content, today, heard_days, others)
+    if isinstance(day, DayQuestion) and day != heard_days.open_question:
+        heard_days.asked_at, heard_days.asked_for = len(heard_days.turns()), call.service_id
+    # A day of the same response (another service's) leaves the question waiting.
+    if isinstance(day, DayQuestion) or len(heard_days.turns()) != heard_days.asked_at:
+        heard_days.open_question = day if isinstance(day, DayQuestion) else None
     if isinstance(day, DayQuestion):
         heard_days.settled |= {day.said_date, day.weekday_date}
     elif isinstance(day, date):
         heard_days.settled.add(day)
     return day
+
+
+def question_outcome(question: DayQuestion) -> StepOutcome:
+    """What the model is told when the code asks between two days."""
+    dates = {
+        "date": question.said_date.isoformat(),
+        "weekday_date": question.weekday_date.isoformat(),
+    }
+    return StepOutcome({"status": question.reason, **dates}, Step.WHICH_DAY)
+
+
+def other_services(catalog: Sequence[ServiceOffering], service_id: str) -> list[str]:
+    """The words that name another service and not this one: a turn with one of them is about
+    that service."""
+    own, others = set[str](), set[str]()
+    for service in catalog:
+        named = own if service.id == service_id else others
+        for name in (service.name, service.name_en or ""):
+            named |= {word for word in plain_words(name).split() if len(word) > 3}
+    return sorted(others - own)
 
 
 def _in_the_calls_language(
@@ -85,77 +125,70 @@ def _asked_day(
     content: ConversationContent,
     today: date,
     heard_days: HeardDays,
+    others: Sequence[str],
 ) -> date | DayQuestion | StepOutcome:
+    vocabulary = Vocabulary((content, *(c for c in heard_days.also_in if c is not content)))
+    asked, said_turns = heard_days.open_question, heard_days.turns()
+    new = said_turns[heard_days.asked_at :]
+    if asked and said_turns and (new or call.service_id == heard_days.asked_for):
+        answer = answered(asked, new, today, vocabulary)  # The words answer, not the model.
+        if not isinstance(answer, AnotherDay):
+            return asked if answer is None else answer
     day = _worked_out(call, content, today)
     if isinstance(day, StepOutcome):  # Words that name no day are answered first.
         return day
-    if isinstance(day, date):
-        asked = heard_days.open_question
-        if asked and asked.weeks and day in (asked.said_date, asked.weekday_date):
-            return day  # The answer to which week.
-        # Ahead of the days already said: a later "next week" must not get this week's.
-        settled = day in heard_days.settled
-        if not call.next_week and (
-            question := _week_left_out(call, content, today, heard_days, settled)
-        ):
-            return question
-        if settled:
-            return day
-    heard = said_day(call, heard_days.caller_words(), content, heard_days.also_in)
-    if isinstance(heard, StepOutcome):  # The caller said none of it: the code asks the day.
-        return heard
-    day = day if heard is call else _worked_out(heard, content, today)
-    if isinstance(day, date) and heard.next_week:
-        return _week_not_said(heard, content, today, heard_days) or day
+    settled = isinstance(day, date) and day in heard_days.settled
+    if not settled:
+        heard = said_day(call, heard_days.caller_words(), content, heard_days.also_in)
+        if isinstance(heard, StepOutcome):  # The caller said none of it: the code asks.
+            return heard
+        if heard is not call:
+            call, day = heard, _worked_out(heard, content, today)
+    if not isinstance(day, date):
+        return day
+    turns = turns_read(said_turns or (heard_days.caller_words(),), vocabulary, others)
+    return _left_by_the_words(call, content, today, day, turns, vocabulary, settled=settled)
+
+
+def _left_by_the_words(
+    call: CheckAvailabilityArguments,
+    content: ConversationContent,
+    today: date,
+    day: date,
+    turns: Sequence[Turn],
+    vocabulary: Vocabulary,
+    *,
+    settled: bool,
+) -> date | DayQuestion | StepOutcome:
+    """The day itself, or what the caller's later words make of it."""
+    other = replaced_by(day, turns, today, vocabulary, said=settled)
+    if isinstance(other, date):
+        return _corrected(day, other, today)
+    if isinstance(other, Retracted):
+        report_error(ErrorCode.DAY_CORRECTED, fields="ruled_out")
+        return StepOutcome({"status": "day_not_said"}, Step.REQUEST, content.day_not_said)
+    if call.next_week and not settled and not next_week_said(turns, day, today):
+        return _either_week(call, content, today) or day
     return day
 
 
-def _week_left_out(
-    call: CheckAvailabilityArguments,
-    content: ConversationContent,
-    today: date,
-    heard_days: HeardDays,
-    settled: bool,
-) -> DayQuestion | None:
-    """The caller said next week and the weekday together, and the model did not. In the latest
-    words for any day; in earlier ones only for a day the code has not said yet."""
-    turns = heard_days.turns()
-    for turn in turns[-1:] if settled else turns:
-        if not _says_next_week(turn, content, heard_days):  # The cheap test first.
-            continue
-        named = {
-            name_in_call_language(word, "weekday", content, heard_days.also_in)
-            for word in plain_words(turn).split()
-        }
-        if call.weekday in named:
-            return _either_week(call, content, today, passed=False)
-    return None
-
-
-def _week_not_said(
-    call: CheckAvailabilityArguments,
-    content: ConversationContent,
-    today: date,
-    heard_days: HeardDays,
-) -> DayQuestion | None:
-    """The model passed next week and the caller never said it."""
-    if _says_next_week(heard_days.caller_words(), content, heard_days):
-        return None
-    return _either_week(call, content, today, passed=True)
-
-
-def _says_next_week(words: str, content: ConversationContent, heard_days: HeardDays) -> bool:
-    spoken = (content, *heard_days.also_in)
-    said = f" {plain_words(words)} "
-    phrases = (phrase for one in spoken for phrase in one.booking_briefing.next_week)
-    return any(f" {plain_words(phrase)} " in said for phrase in phrases)
+def _corrected(day: date, other: date, today: date) -> DayQuestion:
+    """Between the day replaced and the one the caller's words put in its place."""
+    coming, following = sorted((day, other))
+    next_monday = today + timedelta(days=7 - today.weekday())
+    if (following - coming).days == 7 and following >= next_monday > coming:
+        report_error(ErrorCode.WEEK_UNCLEAR, flag_passed=day == following)
+        return DayQuestion(coming, following, "week_unclear")
+    report_error(ErrorCode.DAY_CORRECTED, fields="replaced")
+    return DayQuestion(day, other, "day_corrected")
 
 
 def _either_week(
-    call: CheckAvailabilityArguments, content: ConversationContent, today: date, *, passed: bool
+    call: CheckAvailabilityArguments, content: ConversationContent, today: date
 ) -> DayQuestion | None:
-    """The question between the two weeks' dates; `None` when the week changes nothing: a day
-    number or a day from today names the date, or both weeks give the same one."""
+    """The question between the two weeks' dates, when the model passed next week and the
+    caller did not say it of that day; `None` when the week changes nothing: a day number or a
+    day from today names the date, or both weeks give the same one."""
     if call.weekday is None or call.day_number is not None or call.relative_day is not None:
         return None
     coming, following = (
@@ -164,8 +197,8 @@ def _either_week(
     )
     if not isinstance(coming, date) or not isinstance(following, date) or coming == following:
         return None
-    report_error(ErrorCode.WEEK_UNCLEAR, flag_passed=passed)
-    return DayQuestion(coming, following, weeks=True)
+    report_error(ErrorCode.WEEK_UNCLEAR, flag_passed=True)
+    return DayQuestion(coming, following, "week_unclear")
 
 
 def _worked_out(

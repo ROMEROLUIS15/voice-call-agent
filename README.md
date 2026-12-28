@@ -121,13 +121,14 @@ sequenceDiagram
    The model is told the business's date and the time the call started; a day of another year
    than the current one is always said with its year ("…de dos mil veintisiete").
 4. **Conversation.** A Pipecat Flows graph (ADR 0019): request → which day (when a weekday and a
-   date disagree, or the week is unclear) → choose a time → name → confirm → booked or not booked. Each node gives the
+   date disagree, or the words leave two days) → choose a time → name → confirm → booked or not booked. Each node gives the
    model one task and only its functions; the code moves on each function's result. The code
    works the day out from the caller's words, and only from words the caller said, in Spanish or
    English whatever the call's language: a day field
    the model passes that the caller never said is dropped, and when the caller said none of the
-   fields passed, the code asks for the day. Next week counts only when the caller said so: if the
-   model's `next_week` and the caller's words disagree, the code asks which of the two dates. A
+   fields passed, the code asks for the day. The caller's latest words about a day
+   win: a day they replaced, or next week where the model and the words disagree, is asked about,
+   and the answer is read from their words. A
    turn the model writes for the caller into its own reply ("userEl martes") is cut before it
    is spoken.
 5. **Write.** The write guard validates the proposal against the backend's catalog and the
@@ -370,6 +371,9 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── function_schemas.py            #   the functions as the model receives them
 │   │   ├── requested_day.py               #   the day asked for, worked out from the caller's words
 │   │   ├── said_day.py                    #   whether the caller said the day the model passes
+│   │   ├── spoken_words.py                #   a transcript as words, with the numbers said in it
+│   │   ├── day_mentions.py                #   the days each turn of the caller names
+│   │   ├── day_correction.py              #   whether the caller's later words replaced a day
 │   │   ├── named_day.py                   #   a weekday and a date that must match
 │   │   ├── free_ranges.py                 #   free starts as ranges, and why a time is not among them
 │   │   ├── spoken_free_times.py           #   the free starts in words, for the model and for the caller

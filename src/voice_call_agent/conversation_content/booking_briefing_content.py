@@ -13,6 +13,44 @@ class Register(StrEnum):
     FORMAL = "formal"
 
 
+class DayWords(BaseModel):
+    """The words around a day that tell which day the caller means (ADR 0019)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    correction: tuple[str, ...]
+    """Between two days, the second replaces the first."""
+    negation: tuple[str, ...]
+    """Right before a day or week, it is not the one wanted."""
+    another: tuple[str, ...]
+    """The turn asks for something else besides: its day corrects nothing."""
+    negation_after: tuple[str, ...]
+    """Right after a day or time, it is ruled out."""
+    limits: tuple[str, ...]
+    """A day after one of these is a limit ("until Friday")."""
+    other_matters: tuple[str, ...]
+    """A clause with one of these is about something else than the appointment."""
+    opening_question: tuple[str, ...]
+    """The turn asks when the business opens: its day corrects nothing."""
+    glue: tuple[str, ...]
+    """Words that may stand inside one day ("el 3 de mayo") or between a negation and it."""
+    date_words: tuple[str, ...]
+    """Before a number, it is a day of the month."""
+    not_a_day_after: tuple[str, ...]
+    """After one of these a relative day is not one ("la mañana" is the morning)."""
+    filler_days: tuple[str, ...]
+    """Relative days said in passing: they never correct a day."""
+    first_choice: tuple[str, ...]
+    """The first of two days the code asked about."""
+    second_choice: tuple[str, ...]
+    this_week: tuple[str, ...]
+    """This week's day, answering which of the two weeks."""
+    not_a_date_before: tuple[str, ...]
+    """A number followed by one of these is a time, a quantity or a choice."""
+    time_leads: tuple[str, ...]
+    """A number after one of these is a time."""
+
+
 class BookingBriefing(BaseModel):
     """How the booking prompt states a business's date, opening hours and services."""
 
@@ -41,6 +79,7 @@ class BookingBriefing(BaseModel):
     """The greeting's words that mark each register, lowercase."""
     address: "Address"
     """What the prompt says about the register the model keeps."""
+    day_words: DayWords
 
 
 class Address(BaseModel):

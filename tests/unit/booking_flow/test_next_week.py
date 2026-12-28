@@ -13,7 +13,7 @@ from voice_call_agent.booking_flow.named_day import DayQuestion
 from voice_call_agent.booking_flow.requested_day import HeardDays, requested_day
 from voice_call_agent.booking_flow.step_outcomes import Step
 from voice_call_agent.conversation_content.content_loader import load_supported_contents
-from voice_call_agent.conversation_content.spoken_moments import which_week_question
+from voice_call_agent.conversation_content.spoken_moments import which_of_two_question
 
 CONTENTS = load_supported_contents()
 ALL = tuple(CONTENTS.values())
@@ -59,7 +59,7 @@ def test_the_flag_without_such_a_phrase_is_asked_never_dropped() -> None:
     for said, call_in in product(ALL, CONTENTS):
         with reported_error_codes() as codes:
             got = _asked(_heard(_tuesday(said)), call_in, weekday=_tuesday(said), next_week=True)
-        assert got == DayQuestion(COMING, FOLLOWING, weeks=True), (said.locale, call_in)
+        assert got == DayQuestion(COMING, FOLLOWING, reason="week_unclear"), (said.locale, call_in)
         assert codes == ["WEEK_UNCLEAR"]
 
 
@@ -68,7 +68,7 @@ def test_the_flag_left_out_of_a_next_week_turn_is_asked() -> None:
     for (said, phrase), call_in, flag in product(PHRASES, CONTENTS, [None, False]):
         heard = _heard("Hola", f"{_tuesday(said)} {phrase}")
         got = _asked(heard, call_in, weekday=_tuesday(said), next_week=flag)
-        if got != DayQuestion(COMING, FOLLOWING, weeks=True):
+        if got != DayQuestion(COMING, FOLLOWING, reason="week_unclear"):
             wrong.append((phrase, call_in, flag, got))
     assert wrong == []
 
@@ -78,7 +78,7 @@ def test_the_flag_left_out_is_asked_although_the_code_already_said_that_day() ->
     heard = _listening(turns)
     assert _asked(heard, weekday="Tuesday") == COMING
     turns.append("better Tuesday next week")
-    assert _asked(heard, weekday="Tuesday") == DayQuestion(COMING, FOLLOWING, weeks=True)
+    assert _asked(heard, weekday="Tuesday") == DayQuestion(COMING, FOLLOWING, reason="week_unclear")
 
 
 def test_either_answer_to_the_question_is_taken_and_not_asked_again() -> None:
@@ -102,7 +102,7 @@ def test_an_earlier_next_week_does_not_ask_about_a_later_turn_without_it() -> No
 
 def test_next_week_said_with_the_day_before_the_service_is_not_lost() -> None:
     heard = _heard("Tuesday of next week, please", "a haircut")
-    assert _asked(heard, weekday="Tuesday") == DayQuestion(COMING, FOLLOWING, weeks=True)
+    assert _asked(heard, weekday="Tuesday") == DayQuestion(COMING, FOLLOWING, reason="week_unclear")
 
 
 def test_one_date_for_both_weeks_is_no_question() -> None:
@@ -117,10 +117,10 @@ def test_a_day_with_a_number_is_that_day_whatever_week_was_said() -> None:
 
 
 def test_the_question_names_both_days_in_the_calls_language() -> None:
-    assert which_week_question(EN, COMING, FOLLOWING, TODAY) == (
+    assert which_of_two_question(EN, COMING, FOLLOWING, TODAY) == (
         "Is the appointment for Tuesday, October twenty-seventh or for Tuesday, November third?"
     )
-    assert which_week_question(ES, COMING, FOLLOWING, TODAY).startswith(
+    assert which_of_two_question(ES, COMING, FOLLOWING, TODAY).startswith(
         "¿La cita es para el martes veintisiete de octubre o para el martes tres"
     )
 
@@ -132,4 +132,4 @@ async def test_an_unclear_week_offers_nothing_and_goes_to_the_which_day_step() -
     )
     assert (outcome.next_step, outcome.result["status"]) == (Step.WHICH_DAY, "week_unclear")
     assert steps.choice is None and steps.slot is None
-    assert steps.day_question is not None and steps.day_question.weeks
+    assert steps.day_question is not None and steps.day_question.reason == "week_unclear"

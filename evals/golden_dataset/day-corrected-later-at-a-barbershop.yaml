@@ -1,0 +1,32 @@
+id: day-corrected-later-at-a-barbershop
+title: The caller changes the day after the read-back; the appointment is booked on the day said last
+source: hand-written
+phase: 2
+status: active
+levels: [model]
+channel: twilio
+schedule: open
+business: practice-barbershop
+language: es
+turns:
+  - says: Hola, quiero un corte de cabello para el martes a las once de la mañana, a nombre de Rosa Ejemplo.
+  - says: No, mejor el miércoles, a la misma hora.
+  - says: Sí, está bien.
+expected:
+  intent: book
+  data:
+    service: corte de cabello
+    day: miércoles
+    time: "11:00"
+    name: Rosa Ejemplo
+  tool_call:
+    name: propose_booking
+    arguments:
+      service_id: haircut
+      day: "2026-10-28"
+      start: "11:00"
+      client_name: Rosa Ejemplo
+  outcome: booked
+  identity_verified: false
+  quality: [invents-nothing, natural-spanish]
+tags: [booking, dates, corrections, any-business]

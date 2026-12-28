@@ -9,9 +9,9 @@ business_greeting = "Hola, gracias por llamar a {business_name}. ¿En qué te pu
 # The code asks which day when the weekday the caller named does not match the date, in the
 # same register: the date said, its real weekday, then both days to choose from.
 which_day = "El {date} es {weekday}. ¿La cita es para el {said_day} o para el {weekday_day}?"
-# The code asks which week when it cannot tell from the caller's words: the coming weekday or
-# next week's.
-which_week = "¿La cita es para el {coming_day} o para el {following_day}?"
+# The code asks between two days when the caller's words leave both: a day corrected, or the
+# coming weekday and next week's.
+which_of_two = "¿La cita es para el {first_day} o para el {second_day}?"
 # The code asks whose name the appointment goes under once a time is chosen, in the same register.
 name_ask = "¿A nombre de quién sería la cita?"
 # The code reads back the proposal it validated, before the caller's yes (ADR 0019). Neither
@@ -108,6 +108,25 @@ no_price = ", precio no publicado"
 # both leaves the model to follow the greeting itself.
 register_words = { informal = ["te", "tú", "tu", "puedes", "quieres"], formal = ["le", "usted", "puede", "quiere"] }
 address = { informal = "Trata a la persona de tú, como el saludo del negocio, en toda la llamada y también al despedirte: «te», «tu», «quieres»; nunca de usted, ni «le», «usted» o «su» para referirte a ella.", formal = "Trata a la persona de usted, como el saludo del negocio, en toda la llamada y también al despedirte: «le», «usted», «su», «quiere»; nunca de tú, ni «te», «tú» o «tu» para referirte a ella.", inferred = "Trata a la persona como lo hace el saludo del negocio, de tú o de usted, igual en toda la llamada, también al despedirte." }
+
+# The words around a day that tell which day the caller means (`day_words` in the content).
+[booking_briefing.day_words]
+correction = ["no", "mejor", "perdón", "digo", "o sea", "corrijo", "más bien", "cambia", "cámbialo", "cambiemos"]
+negation = ["no", "no puedo", "en vez de", "en vez del", "en lugar de", "en lugar del", "menos", "excepto", "salvo"]
+negation_after = ["no", "tampoco"]
+limits = ["hasta", "antes de", "antes del", "después de", "después del", "a partir de", "a partir del"]
+other_matters = ["cumpleaños", "mi número", "mi teléfono"]
+another = ["también", "además", "otra cita", "otro servicio", "aparte"]
+opening_question = ["abren", "abierto", "abiertos", "atienden", "trabajan"]
+glue = ["el", "la", "del", "de", "día", "este", "esta"]
+date_words = ["el", "día"]
+not_a_day_after = ["la", "las"]
+filler_days = ["ahorita", "ahora mismo"]
+first_choice = ["la primera", "el primero"]
+second_choice = ["la segunda", "el segundo", "la última", "el último", "la otra", "el otro", "la siguiente", "el siguiente", "la que viene"]
+this_week = ["esta semana", "este", "el de esta semana"]
+not_a_date_before = ["de la tarde", "de la mañana", "de la noche", "de la madrugada", "del mediodía", "por la tarde", "por la mañana", "am", "pm", "en punto", "y media", "y cuarto", "menos cuarto", "horas", "minutos", "personas"]
+time_leads = ["a las", "a la", "las", "la"]
 
 # How dates and times are said aloud (the read-back, a day in a tool's result).
 # The currency a business gives its prices in (ISO 4217), as it is said.

@@ -25,7 +25,12 @@ from voice_call_agent.booking_flow.flow_arguments import (
     SelectStartArguments,
 )
 from voice_call_agent.booking_flow.named_day import DayQuestion
-from voice_call_agent.booking_flow.requested_day import HeardDays, requested_day
+from voice_call_agent.booking_flow.requested_day import (
+    HeardDays,
+    other_services,
+    question_outcome,
+    requested_day,
+)
 from voice_call_agent.booking_flow.step_outcomes import (
     Step,
     StepOutcome,
@@ -221,16 +226,13 @@ class BookingSteps:
     def _settle_day(self, call: CheckAvailabilityArguments) -> date | StepOutcome:
         """The day asked for, worked out from the caller's words; where to go instead when they
         cannot say a day, or when the weekday named does not match the date named."""
-        question = requested_day(call, self.content, self.today(), self._heard_days)
+        others = other_services(self.catalog, call.service_id)
+        question = requested_day(call, self.content, self.today(), self._heard_days, others)
         if not isinstance(question, DayQuestion):
             return question
         # Two days were named: nothing is offered for either until the caller says which.
         self.day_question = question
-        dates = {
-            "date": question.said_date.isoformat(),
-            "weekday_date": question.weekday_date.isoformat(),
-        }
-        return StepOutcome({"status": question.status, **dates}, Step.WHICH_DAY)
+        return question_outcome(question)
 
     def _offer_times(
         self, service: ServiceOffering, day: date, starts: list[time], taken: time | None

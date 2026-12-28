@@ -70,14 +70,14 @@ def which_day_question(
     )
 
 
-def which_week_question(
-    content: ConversationContent, coming: date, following: date, today: date
+def which_of_two_question(
+    content: ConversationContent, first: date, second: date, today: date
 ) -> str:
     """'¿La cita es para el martes veintisiete de octubre o para el martes tres de
-    noviembre?': this week's and next week's dates of the weekday named."""
-    return content.which_week.format(
-        coming_day=spoken_day(content, coming, today),
-        following_day=spoken_day(content, following, today),
+    noviembre?': the two days the caller's words leave."""
+    return content.which_of_two.format(
+        first_day=spoken_day(content, first, today),
+        second_day=spoken_day(content, second, today),
     )
 
 

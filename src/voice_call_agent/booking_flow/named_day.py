@@ -12,6 +12,7 @@ import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Literal
 
 _MONTHS_AHEAD = 12
 """How far from today a day number without a month is looked for."""
@@ -23,20 +24,15 @@ _DAY_FIELDS = ["weekday", "day_number", "relative_day"]
 
 @dataclass(frozen=True)
 class DayQuestion:
-    """Two days the caller may mean: they say which one they want. A weekday and a date that do
-    not match, or, with `weeks`, the weekday of this week or of the next."""
+    """Two days the caller may mean: they say which one they want."""
 
     said_date: date
     """The date the caller named: their day number and month, the next one from today on."""
     weekday_date: date
     """The day with the weekday the caller said, the nearest to `said_date` from today on."""
-    weeks: bool = False
-    """The two are the coming weekday (`said_date`) and next week's (`weekday_date`)."""
-
-    @property
-    def status(self) -> str:
-        """What the model is told the question is."""
-        return "week_unclear" if self.weeks else "weekday_mismatch"
+    reason: Literal["weekday_mismatch", "week_unclear", "day_corrected"] = "weekday_mismatch"
+    """What the model is told the question is. With a week, `said_date` is the coming weekday
+    and `weekday_date` next week's; corrected, the day replaced and the one replacing it."""
 
 
 @dataclass(frozen=True)
