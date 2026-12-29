@@ -24,6 +24,7 @@ from voice_call_agent.conversation_content.content_loader import (
 )
 from voice_call_agent.observability.backend_timing import TimedSchedulingBackend
 from voice_call_agent.observability.call_trace_recorder import CallTraceRecorder
+from voice_call_agent.scheduling_backend.recent_availability import RecentAvailabilityBackend
 from voice_call_agent.scheduling_backend.scheduling_models import BusinessContext
 from voice_call_agent.scheduling_backend.scheduling_port import SchedulingBackend
 from voice_call_agent.speech_pipeline.goodbye_hearing import GoodbyeHearing
@@ -206,10 +207,12 @@ def _booking_graph(
     """The booking conversation of a call whose business was resolved, in `content`'s locale."""
     # Each request the conversation makes lands in the call's trace with how long it took.
     timed = TimedSchedulingBackend(backend, recorder.record_backend_request)
+    # An availability just read is not asked for again: the trace lists only real requests.
+    recent = RecentAvailabilityBackend(timed)
     guard = BookingGuard(
         call_id=session.call_id,
         catalog=business.services,
-        backend=timed,
+        backend=recent,
         caller_turns=lambda: recorder.caller_turns,
         on_decision=recorder.record_write,
         read_back_missed=hearing.missed,
@@ -217,7 +220,7 @@ def _booking_graph(
     steps = BookingSteps(
         call_id=session.call_id,
         catalog=business.services,
-        backend=timed,
+        backend=recent,
         guard=guard,
         content=content,
         weekly_hours=business.weekly_hours,
