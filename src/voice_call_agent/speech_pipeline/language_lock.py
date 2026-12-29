@@ -1,22 +1,23 @@
 """Locks a call's language on the caller's first final transcript of at least two words, and
 corrects a wrong lock.
 
-The business's greeting is said in the call's starting locale. The language the speech-to-text
-detects in the caller's first final transcript of at least two words decides the call: when it is
-another supported locale, the model's role, the current node's task and the voice switch to it
-before that transcript reaches the model, so the reply to that turn is already in that language.
-The speech-to-text is then locked to the caller's language, whichever it is. One misdetected turn
-must not lock the call for good: two turns in a row of at least three words detected in the other
-supported locale move it there the same way, any number of times. Pipecat applies each change
-through its own frames: the model's system instruction persists until changed (Flows sends a
-node's role the same way), and the task the model was given in the earlier locale is replaced in
-the conversation, in place, by the task in the caller's language, so no instruction in the earlier
-language is left for the model to follow; the greeting and every other message stay. A caller
-who asks for the other language moves the call at once (`ask`, `booking_flow.language_request`).
+The business's greeting is said in the call's starting locale. The language of the caller's first
+final transcript of at least two words decides the call: when it is another supported locale, the
+model's role, the current node's task and the voice switch to it before that transcript reaches
+the model, so the reply to that turn is already in that language. A turn's language is the one its
+words are clearly in (`spoken_locale`), and the speech-to-text's tag otherwise; the
+speech-to-text keeps every supported language as a hint for the whole call. One wrong turn must
+not lock the call for good: two turns in a row of at least three words in the other supported
+locale move it there the same way, any number of times. Pipecat applies each change through its
+own frames: the model's system instruction persists until changed (Flows sends a node's role the
+same way), and the task the model was given in the earlier locale is replaced in the conversation,
+in place, by the task in the caller's language, so no instruction in the earlier language is left
+for the model to follow; the greeting and every other message stay. A caller who asks for the
+other language moves the call at once (`ask`, `booking_flow.language_request`).
 """
 
 import re
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 
 # Pipecat types its universal context messages with the OpenAI message shapes.
@@ -25,18 +26,18 @@ from pipecat.frames.frames import (
     Frame,
     LLMMessagesTransformFrame,
     LLMUpdateSettingsFrame,
-    STTUpdateSettingsFrame,
     TranscriptionFrame,
     TTSUpdateSettingsFrame,
 )
 from pipecat.processors.aggregators.llm_context import LLMContextMessage
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
-from pipecat.services.settings import LLMSettings, STTSettings, TTSSettings
+from pipecat.services.settings import LLMSettings, TTSSettings
 from pipecat.transcriptions.language import Language
 
 from voice_call_agent.booking_flow.language_request import LanguageAnswer
 from voice_call_agent.observability.error_reporting import report_error
 from voice_call_agent.observability.error_taxonomy import ErrorCode
+from voice_call_agent.speech_pipeline.spoken_locale import words_locale
 
 MIN_WORDS_TO_LOCK = 2
 """A final transcript with fewer words moves the call to its language for the reply but does not
@@ -50,8 +51,15 @@ a "yes please", says too little about what the caller speaks."""
 TURNS_TO_CORRECT = 2
 """Turns in a row in the other language that move a locked call: one can be misdetected."""
 
-_LANGUAGE_NAMES = {"spanish": "es", "english": "en"}
-"""A model may name the language instead of giving its code."""
+_LANGUAGE_NAMES = {
+    "spanish": "es",
+    "español": "es",
+    "espanol": "es",
+    "english": "en",
+    "inglés": "en",
+    "ingles": "en",
+}
+"""A model may name the language instead of giving its code, in either language."""
 
 _WORD = re.compile(r"\w+(?:['\u2019]\w+)*")
 """A word in any script; a contraction such as "I'd" (straight or curly apostrophe) is one."""
@@ -69,54 +77,42 @@ class ModelInstructions:
     the conversation."""
 
 
-@dataclass(frozen=True)
-class LanguageSwitch:
-    """The frames that move a call to the caller's language."""
-
-    downstream: tuple[Frame, ...] = ()
-    """To the model and the voice, ahead of the caller's transcript."""
-    upstream: tuple[Frame, ...] = ()
-    """To the speech-to-text."""
-
-
 def caller_locale(language: Language, supported: Collection[str], current: str) -> str:
     """The supported locale of a detected language (`en-US` is `en`); the current otherwise."""
     base = str(language.value).split("-", 1)[0].lower()
     return base if base in supported else current
 
 
-Switch = Callable[[str, str, bool], LanguageSwitch]
-"""Moves a call from its current locale to the caller's: `(caller, current, lock)`."""
+Switch = Callable[[str, str, bool], tuple[Frame, ...]]
+"""Moves a call from its current locale to the caller's, `(caller, current, lock)`: the frames
+for the model and the voice, pushed ahead of the caller's transcript."""
 
 
 def language_switch(
     *,
     instructions_in: Callable[[str], ModelInstructions],
     tts_settings_for: Callable[[str], TTSSettings],
-    stt_settings_for: Callable[[str], STTSettings],
     on_locked: Callable[[str], None],
 ) -> Switch:
     """A call's switch. `instructions_in` moves the call's content to another locale and says
     what the model is told in it; `on_locked` records the locale the call is locked to."""
 
-    def switch(caller: str, current: str, lock: bool) -> LanguageSwitch:
-        upstream: tuple[Frame, ...] = ()
+    def switch(caller: str, current: str, lock: bool) -> tuple[Frame, ...]:
         if lock:
             on_locked(caller)
-            upstream = (STTUpdateSettingsFrame(delta=stt_settings_for(caller)),)
         if caller == current:
-            return LanguageSwitch(upstream=upstream)
+            return ()
         told = instructions_in(caller)
-        downstream: list[Frame] = [
+        frames: list[Frame] = [
             LLMUpdateSettingsFrame(delta=LLMSettings(system_instruction=told.system_instruction))
         ]
         if told.task is not None:
             # No reply is being generated: the start of the caller's turn interrupted it. The
             # user aggregator rewrites the conversation before the transcript runs the model.
             replaced = task_in_place(told.replaces, told.task)
-            downstream.append(LLMMessagesTransformFrame(transform=replaced, run_llm=False))
-        downstream.append(TTSUpdateSettingsFrame(delta=tts_settings_for(caller)))
-        return LanguageSwitch(tuple(downstream), upstream)
+            frames.append(LLMMessagesTransformFrame(transform=replaced, run_llm=False))
+        frames.append(TTSUpdateSettingsFrame(delta=tts_settings_for(caller)))
+        return tuple(frames)
 
     return switch
 
@@ -159,10 +155,14 @@ class LanguageLock(FrameProcessor):
     their first turn of `MIN_WORDS_TO_LOCK` words or more, which locks it; `TURNS_TO_CORRECT`
     turns in a row in the other one move the lock."""
 
-    def __init__(self, *, locale: str, supported: Collection[str], switch: Switch) -> None:
+    def __init__(
+        self, *, locale: str, markers: Mapping[str, Collection[str]], switch: Switch
+    ) -> None:
+        """`markers` holds, for each locale the call can move to, the words that show a turn is
+        in it."""
         super().__init__()
         self._locale = locale
-        self._supported = supported
+        self._markers = markers
         self._switch = switch
         self._locked = False
         self._other_turns = 0
@@ -176,18 +176,17 @@ class LanguageLock(FrameProcessor):
     async def _lock(self, transcript: TranscriptionFrame) -> None:
         if transcript.language is None:
             report_error(ErrorCode.CALLER_LANGUAGE_NOT_DETECTED, locale=self._locale)
+        if (spoken := self._spoken(transcript)) is None:
             return
-        caller = caller_locale(transcript.language, self._supported, self._locale)
         self._locked = len(_WORD.findall(transcript.text)) >= MIN_WORDS_TO_LOCK
-        await self._move(caller, self._locked)
+        await self._move(spoken or self._locale, self._locked)
 
     async def _correct(self, transcript: TranscriptionFrame) -> None:
         """Counts the turns in a row in the other language. A short turn, or one without a
         supported language, says nothing either way."""
-        language = transcript.language
-        if language is None or len(_WORD.findall(transcript.text)) < MIN_WORDS_TO_CORRECT:
+        if len(_WORD.findall(transcript.text)) < MIN_WORDS_TO_CORRECT:
             return
-        if not (spoken := caller_locale(language, self._supported, "")):
+        if not (spoken := self._spoken(transcript)):
             return
         self._other_turns = 0 if spoken == self._locale else self._other_turns + 1
         if self._other_turns < TURNS_TO_CORRECT:
@@ -196,12 +195,26 @@ class LanguageLock(FrameProcessor):
         _report_change(self._locale, spoken, cause="two_turns")
         await self._move(spoken, lock=True)
 
+    def _spoken(self, transcript: TranscriptionFrame) -> str | None:
+        """The locale a turn is in: the one its words are clearly in, whatever the tag, and the
+        tag's otherwise. Empty for an unsupported tag, `None` when nothing tells."""
+        tag = transcript.language
+        tagged = None if tag is None else caller_locale(tag, self._markers, "")
+        words = words_locale(transcript.text, self._markers)
+        if words is None:
+            return tagged
+        if tag is not None and words != tagged:
+            base = str(tag.value).split("-", 1)[0].lower()
+            code = ErrorCode.CALLER_LANGUAGE_TAG_OVERRULED
+            report_error(code, tagged_locale=base, words_locale=words)
+        return words
+
     async def ask(self, requested: str) -> LanguageAnswer:
         """The caller asked for `requested`: the call moves to it at once, whatever the turn's
         length, and stays locked to it; `_correct` still applies afterwards."""
         code = requested.strip().lower().split("-", 1)[0]
         wanted = _LANGUAGE_NAMES.get(code, code)
-        if wanted not in self._supported:
+        if wanted not in self._markers:
             return LanguageAnswer.UNSUPPORTED
         if wanted == self._locale and self._locked:
             return LanguageAnswer.SAME
@@ -212,9 +225,7 @@ class LanguageLock(FrameProcessor):
         return LanguageAnswer.MOVED
 
     async def _move(self, caller: str, lock: bool) -> None:
-        switch = self._switch(caller, self._locale, lock)
+        frames = self._switch(caller, self._locale, lock)
         self._locale = caller
-        for frame in switch.downstream:
+        for frame in frames:
             await self.push_frame(frame, FrameDirection.DOWNSTREAM)
-        for frame in switch.upstream:
-            await self.push_frame(frame, FrameDirection.UPSTREAM)

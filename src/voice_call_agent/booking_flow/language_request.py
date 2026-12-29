@@ -2,9 +2,11 @@
 
 The model only says that the caller asked, and for which language, through `change_language`, a
 function every step has (a Flows global function, as in Pipecat's bilingual example). The code
-decides: a language the agent speaks moves the call to it, and the code goes on from the step the
-call is on by saying that step's line in it, with everything chosen kept; any other is answered
-with a fixed line and the call stays where it is. Nothing is written by the change: a proposal is
+decides: a language the agent speaks moves the call to it, and the call goes on from the step it
+is on, with everything chosen kept: at the request step the model answers at once from the
+conversation, so what the caller already said is not asked again; at every other step the code
+says that step's line in the new language. Any other language is answered with a fixed line and
+the call stays where it is. Nothing is written by the change: a proposal is
 read back again and waits for a new yes, and a booking already made is not said again.
 """
 
@@ -120,7 +122,8 @@ def resumed_node(
     content: ConversationContent,
     before_read_back: Callable[[], None],
 ) -> NodeConfig:
-    """The node of the step the call is on, saying its line in `content`'s language and waiting.
+    """The node of the step the call is on, in `content`'s language: at the request step the model
+    answers at once; at every other one the code says the step's line and waits.
 
     A goodbye spoken over is not said again: the call goes back to what else is needed. After a
     booking the line only asks that, so the booking is never said or made twice. At the
@@ -132,7 +135,6 @@ def resumed_node(
         step = Step.BOOKED if booked else Step.REQUEST
     node = node_of(step)
     line = {
-        Step.REQUEST: content.language_changed,
         Step.NOT_BOOKED: content.language_changed,
         Step.OFFER_WAY_OUT: content.offer_way_out,
         Step.BOOKED: content.anything_else,
@@ -141,6 +143,8 @@ def resumed_node(
         others = [action for action in node.get("pre_actions", []) if action["type"] != "say"]
         node["pre_actions"] = [*others, say(line)]
         node["respond_immediately"] = False
+    elif step is Step.REQUEST:  # What was asked is in the conversation: the model takes it up.
+        node["respond_immediately"] = True
     if step is Step.CONFIRM:
         before_read_back()
     return node

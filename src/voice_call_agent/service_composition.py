@@ -11,7 +11,6 @@ from voice_call_agent.adapters.cronix_scheduling_api.signed_api import SignedApi
 from voice_call_agent.adapters.deepgram_speech.service_factories import (
     aura_tts_factory,
     aura_voice_for,
-    flux_language_lock,
     flux_stt_factory,
 )
 from voice_call_agent.adapters.language_model_providers.provider_selection import (
@@ -112,7 +111,6 @@ def _speech_factories(
         create_tts=aura_tts_factory(speech),
         create_vad=SileroVADAnalyzer,
         tts_settings_for=aura_voice_for(speech, SUPPORTED_LOCALES),
-        stt_settings_for=flux_language_lock,
     )
 
 

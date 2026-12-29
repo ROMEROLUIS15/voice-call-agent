@@ -32,6 +32,7 @@ class ErrorCode(StrEnum):
     TTS_EXCEPTION = "TTS_EXCEPTION"
     CALLER_LANGUAGE_NOT_DETECTED = "CALLER_LANGUAGE_NOT_DETECTED"
     CALL_LANGUAGE_CHANGED = "CALL_LANGUAGE_CHANGED"
+    CALLER_LANGUAGE_TAG_OVERRULED = "CALLER_LANGUAGE_TAG_OVERRULED"
     PIPELINE_EXCEPTION = "PIPELINE_EXCEPTION"
     CALL_TASK_FAILED = "CALL_TASK_FAILED"
     CALLS_CUT_AT_SHUTDOWN = "CALLS_CUT_AT_SHUTDOWN"
@@ -58,6 +59,9 @@ class ErrorCode(StrEnum):
     # The agent's tools and the write guards.
     TOOL_ARGUMENTS_INVALID = "TOOL_ARGUMENTS_INVALID"
     DAY_NOT_SAID = "DAY_NOT_SAID"
+    WEEK_UNCLEAR = "WEEK_UNCLEAR"
+    DAY_CORRECTED = "DAY_CORRECTED"
+    TIME_NOT_SAID = "TIME_NOT_SAID"
     WRITE_PROPOSAL_REFUSED = "WRITE_PROPOSAL_REFUSED"
     WRITE_CONFIRMATION_REFUSED = "WRITE_CONFIRMATION_REFUSED"
     # A caller asked again (`speech_pipeline/unheard_caller.py`).
@@ -155,13 +159,29 @@ ERROR_CATALOG: dict[ErrorCode, ErrorSpec] = {
         ),
         _outcome(
             ErrorCode.CALLER_LANGUAGE_NOT_DETECTED,
-            "a final transcript came without a language; the call's language was kept",
+            "a final transcript came without a language; its words decided it, or nothing did",
+        ),
+        _outcome(
+            ErrorCode.CALLER_LANGUAGE_TAG_OVERRULED,
+            "a transcript's words were clearly in another language than its tag; they counted",
         ),
         _outcome(
             ErrorCode.CALL_LANGUAGE_CHANGED,
             "the call moved to the other language: the caller asked, or spoke it in two turns",
         ),
         _outcome(ErrorCode.DAY_NOT_SAID, "the model asked for a day the caller never said"),
+        _outcome(
+            ErrorCode.TIME_NOT_SAID,
+            "the model passed a time the caller's words do not leave; the free times are offered",
+        ),
+        _outcome(
+            ErrorCode.DAY_CORRECTED,
+            "the model passed a day the caller's later words replaced or ruled out",
+        ),
+        _outcome(
+            ErrorCode.WEEK_UNCLEAR,
+            "the model and the caller's words disagreed on next week; the caller was asked",
+        ),
         _outcome(ErrorCode.WRITE_PROPOSAL_REFUSED, "a write proposal did not pass validation"),
         _outcome(
             ErrorCode.WRITE_CONFIRMATION_REFUSED,

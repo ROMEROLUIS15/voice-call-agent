@@ -39,6 +39,7 @@ from voice_call_agent.conversation_content.spoken_moments import (
     spoken_day,
     spoken_time,
     which_day_question,
+    which_of_two_question,
 )
 
 
@@ -142,7 +143,7 @@ class BookingGraph:
         return task_node(Step.REQUEST, self._tasks.request, [self._check_availability()])
 
     def _which_day(self) -> NodeConfig:
-        """The code asks which of the two days named, and the model waits for the answer."""
+        """The code asks which of the two days, and the model waits for the answer."""
         question = self._steps.day_question
         if question is None:  # Only reached after check_availability set it.
             return self._request()
@@ -154,7 +155,9 @@ class BookingGraph:
             weekday_date=other.isoformat(),
         )
         node = task_node(Step.WHICH_DAY, task, [self._check_availability()])
-        node["pre_actions"] = [say(which_day_question(self._content, said, other, today))]
+        mismatch = question.reason == "weekday_mismatch"
+        ask = which_day_question if mismatch else which_of_two_question
+        node["pre_actions"] = [say(ask(self._content, said, other, today))]
         node["respond_immediately"] = False
         return node
 

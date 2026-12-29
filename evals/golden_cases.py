@@ -87,6 +87,10 @@ class CallerTurn(_Strict):
     asks_for: str | None = None
     """The language code the caller asks to speak in this turn: at the conversation level the
     scripted model calls `change_language` with it."""
+    holds_request: bool = False
+    """A turn that asks for a language and also holds the request: nothing was done with it, so
+    the agent takes it up from the conversation once it moved. At the conversation level the
+    scripted model checks the availability then."""
 
 
 class ExpectedToolCall(_Strict):

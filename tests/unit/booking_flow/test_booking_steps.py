@@ -65,9 +65,9 @@ async def test_without_a_time_the_caller_chooses_one_of_the_free_starts() -> Non
 
 async def test_a_time_that_is_not_free_is_offered_again_with_the_free_starts() -> None:
     steps = _steps(await guarded_call())
-    outcome = await steps.check_availability({**HAIRCUT, "start": "03:00"})
+    outcome = await steps.check_availability({**HAIRCUT, "start": "07:00"})
     assert outcome.next_step is Step.CHOOSE_TIME
-    assert steps.choice is not None and steps.choice.taken == time(3, 0)
+    assert steps.choice is not None and steps.choice.taken == time(7, 0)
 
 
 async def test_a_closed_day_or_an_unknown_service_stays_on_the_request() -> None:
@@ -120,13 +120,13 @@ async def test_only_an_offered_start_can_be_chosen_once_the_caller_answers() -> 
     early = await steps.select_start({"start": "11:00"})
     assert (early.next_step, early.result["status"]) == (None, "waiting_for_the_choice")
     call.caller_speaks()
-    refused = await steps.select_start({"start": "03:00"})
+    refused = await steps.select_start({"start": "07:00"})
     # A time that is not free goes back to the choice: the code says why and the free times.
     assert (refused.next_step, refused.result) == (
         Step.CHOOSE_TIME,
-        {"status": "not_offered", "start": "03:00"},
+        {"status": "not_offered", "start": "07:00"},
     )
-    assert steps.choice is not None and steps.choice.taken == time(3, 0)
+    assert steps.choice is not None and steps.choice.taken == time(7, 0)
     call.caller_speaks()
     chosen = await steps.select_start({"start": "11:00"})
     assert chosen.next_step is Step.NAME
@@ -322,7 +322,7 @@ async def test_a_day_number_alone_is_the_next_date_with_it() -> None:
 
 
 async def test_a_weekday_of_next_week_is_the_one_in_the_coming_week() -> None:
-    steps = _steps(await guarded_call())
+    steps = _steps(await guarded_call(), caller_words="el miércoles de la próxima semana")
     said = {"service_id": "haircut", "weekday": "miércoles", "next_week": True}
     assert (await steps.check_availability(said)).result["day"] == "2026-11-04"
 

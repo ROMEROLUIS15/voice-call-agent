@@ -87,9 +87,8 @@ def plan_call(
     now_in: Callable[[str], datetime],
     answer_wait_secs: float = ANSWER_WAIT_SECS,
 ) -> CallPlan:
-    """`contents` holds every loaded locale's content; the call starts in `default_locale`.
-    `now_in` gives the current date and time in a time zone: the business's, for "mañana" to be
-    right and for a day of another year to be said with it."""
+    """`contents` holds every loaded locale's content; the call starts in `default_locale`. `now_in`
+    gives the time in a zone: the business's, for "mañana" and a day of another year."""
     business = session.business_context
     if backend is None or business is None or session.business_id is None:
         return _plan_without_booking(contents, default_locale)
@@ -115,6 +114,7 @@ def plan_call(
         today=today,
         hearing=hearing,
         farewell=farewell,
+        day_languages=tuple(contents.values()),
     )
     switch_to = _booking_in(graph, business, contents, now_in, started.time(), hearing)
     return CallPlan(
@@ -201,6 +201,7 @@ def _booking_graph(
     today: Callable[[], date],
     hearing: LineHearing,
     farewell: Farewell,
+    day_languages: tuple[ConversationContent, ...],
 ) -> BookingGraph:
     """The booking conversation of a call whose business was resolved, in `content`'s locale."""
     # Each request the conversation makes lands in the call's trace with how long it took.
@@ -222,6 +223,8 @@ def _booking_graph(
         weekly_hours=business.weekly_hours,
         today=today,
         caller_words=lambda: recorder.caller_words,
+        day_languages=day_languages,
+        turns=lambda: recorder.caller_transcripts,
     )
     return BookingGraph(
         steps=steps,

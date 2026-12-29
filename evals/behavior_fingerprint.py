@@ -36,6 +36,7 @@ _STRUCTURE_SOURCES = (
     "booking_flow/booking_steps.py",
     "speech_pipeline/pipeline_assembly.py",
     "speech_pipeline/language_lock.py",
+    "speech_pipeline/spoken_locale.py",
 )
 """What the model is offered at each step and what it gets back: the flow's nodes, their
 functions and results, how the pipeline keeps the context, and what it is told when the call

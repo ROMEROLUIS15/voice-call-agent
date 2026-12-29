@@ -55,6 +55,7 @@ async def test_reference_conversation(case: GoldenCase) -> None:
                 locale=case.final_language,
                 asks_nothing=_greetings(case),
                 asks_for=_requests(case),
+                asked_already=_waiting_requests(case),
             )
         )
         return models[-1]
@@ -86,7 +87,8 @@ async def test_reference_conversation(case: GoldenCase) -> None:
     assert not any(said.read_back_question in reply for reply in record.model_replies)
     if case.expected.tool_call is not None:
         read_back = said.read_back.partition("{")[0]
-        assert any(line.startswith(read_back) for line in record.code_lines), record.code_lines
+        # Said again after a refusal, it follows "let me repeat all of it" in the same line.
+        assert any(read_back in line for line in record.code_lines), record.code_lines
     _assert_the_transcript_is_in_order(case, record)
     _assert_the_model_is_told_its_task_only_in_the_callers_language(case, record, model)
     [transcript] = transcripts.transcripts
@@ -101,7 +103,13 @@ def _assert_the_transcript_is_in_order(case: GoldenCase, record: ConversationRec
     assert [turns[index].text for index in callers] == [turn.says for turn in case.turns]
     # A greeting asks for nothing: no function answers it.
     asked = zip(callers, case.turns, strict=True)
-    callers = [index for index, turn in asked if not turn.asks_nothing]
+    # A turn that holds the request and asks for a language calls two functions.
+    callers = [
+        index
+        for index, turn in asked
+        if not turn.asks_nothing
+        for _ in range(2 if turn.holds_request else 1)
+    ]
     assert [t.text for t in turns if t.role == "assistant" and t.text] == record.agent_lines
     tools = [(index, call.name) for index, turn in enumerate(turns) for call in turn.tool_calls]
     if case.expected.tool_call is None:
@@ -126,7 +134,9 @@ def _assert_the_model_is_told_its_task_only_in_the_callers_language(
     [other] = [content for locale, content in CONTENTS.items() if locale != case.final_language]
     assert other.booking_flow.tasks.request not in told
     if not _requests(case):  # A request leaves the step's task, whichever step that is.
-        assert final.request in told
+        # A call moved at the read-back was given that step's task, not the request's.
+        moved_at_the_read_back = "read_back_not_heard" in case.expected.writes
+        assert (final.confirm if moved_at_the_read_back else final.request) in told
     said = [message.get("content") for message in model.messages if message["role"] == "assistant"]
     assert record.business.greeting in said
 
@@ -159,12 +169,12 @@ def _functions(case: GoldenCase) -> list[str]:
     In a case where the agent ends the call, the last turn needs nothing more: `end_call`."""
     checks = 2 if case.expected.day_asked else 1
     ends = 1 if case.expected.agent_ends_call else 0
-    asking = len(case.turns) - len(_greetings(case)) - len(_requests(case)) - ends
+    asking = len(case.turns) - len(_greetings(case)) - _only_requests(case) - ends
     confirms = [BOOKING_SEQUENCE[1]] * (asking - checks)
     functions = [BOOKING_SEQUENCE[0]] * checks + confirms + ["end_call"] * ends
     answering = [turn for turn in case.turns if not turn.asks_nothing]
     for index, turn in enumerate(answering):
-        if turn.asks_for is not None:
+        if turn.asks_for is not None:  # Ahead of the check a request in the same turn brings.
             functions.insert(index, "change_language")
     return functions
 
@@ -172,6 +182,16 @@ def _functions(case: GoldenCase) -> list[str]:
 def _requests(case: GoldenCase) -> dict[str, str]:
     """What the caller says that asks to speak a language, and that language."""
     return {turn.says: turn.asks_for for turn in case.turns if turn.asks_for is not None}
+
+
+def _only_requests(case: GoldenCase) -> int:
+    """The turns that only ask for a language."""
+    return len(_requests(case)) - len(_waiting_requests(case))
+
+
+def _waiting_requests(case: GoldenCase) -> list[str]:
+    """What the caller says that holds a request nothing was done with when it was said."""
+    return [turn.says for turn in case.turns if turn.holds_request]
 
 
 def _greetings(case: GoldenCase) -> list[str]:
@@ -214,6 +234,7 @@ async def test_a_line_said_with_a_function_call_does_not_end_the_turn(case: Gold
                 locale=case.final_language,
                 asks_nothing=_greetings(case),
                 asks_for=_requests(case),
+                asked_already=_waiting_requests(case),
             )
         )
         return models[-1]
@@ -240,7 +261,7 @@ async def test_a_line_said_with_a_function_call_does_not_end_the_turn(case: Gold
     assert (
         1
         <= len(confirmations)
-        <= len(case.turns) - len(_greetings(case)) - len(_requests(case)) - checks - ends
+        <= len(case.turns) - len(_greetings(case)) - _only_requests(case) - checks - ends
     )
     assert record.agent_ended_call == bool(case.expected.agent_ends_call)
     assert set(confirmations) == {BOOKING_SEQUENCE[1]}
