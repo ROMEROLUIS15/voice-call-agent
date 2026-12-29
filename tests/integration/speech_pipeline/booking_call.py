@@ -30,6 +30,7 @@ from voice_call_agent.observability.call_trace import CallTrace
 from voice_call_agent.observability.cost_estimation import load_price_table
 from voice_call_agent.speech_pipeline.audio_format import AudioFormat
 from voice_call_agent.speech_pipeline.conversation_runner import PipecatConversationRunner
+from voice_call_agent.speech_pipeline.turn_hold import UNFINISHED_HOLD_SECS
 from voice_call_agent.speech_pipeline.unheard_caller import CallerWaits
 
 _AUDIO = AudioFormat(input_sample_rate_hz=8000, output_sample_rate_hz=8000)
@@ -154,6 +155,7 @@ async def a_booking_call(
     locale: str = "es",
     asks_for: Mapping[str, str] | None = None,
     asked_already: Collection[str] = (),
+    unfinished_hold_secs: float = UNFINISHED_HOLD_SECS,
 ) -> AsyncIterator[BookingCall]:
     """`contents` are the locales the call may move to; `locale` is the one the caller's words
     for the day are in."""
@@ -188,6 +190,7 @@ async def a_booking_call(
         clock=harness_clock,
         answer_wait_secs=answer_wait_secs,
         caller_waits=caller_waits,
+        unfinished_hold_secs=unfinished_hold_secs,
     )
     resolved = session.resolve_business(resolution.business_id, resolution.context)
     task = asyncio.create_task(runner.run(transport, resolved, _AUDIO))

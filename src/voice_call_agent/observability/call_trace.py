@@ -91,6 +91,14 @@ class EagerTurns(BaseModel):
     """Predictions the caller went on from: each started a model request thrown away."""
 
 
+class HeldTurns(BaseModel):
+    """The turns kept open because they stopped on an unfinished sentence."""
+
+    held: int = 0
+    continued: int = 0
+    """Those in which the caller went on while held."""
+
+
 class CostEstimate(BaseModel):
     usd: float
     complete: bool
@@ -123,6 +131,7 @@ class CallTrace(BaseModel):
     turns: list[TurnLatency]
     caller_turns: int
     eager_turns: EagerTurns = Field(default_factory=EagerTurns)
+    held_turns: HeldTurns = Field(default_factory=HeldTurns)
     errors: list[RecordedError]
     writes: list[WriteDecision] = Field(default_factory=list)
     backend_requests: list[BackendRequest] = Field(default_factory=list)

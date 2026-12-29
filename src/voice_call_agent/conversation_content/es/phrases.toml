@@ -215,3 +215,20 @@ one_hour = "una hora"
 some_hours = "{hours} horas"
 some_minutes = "{minutes} minutos"
 hours_and_minutes = "{hours} y {minutes}"
+
+# Where a caller's sentence is not over (speech_pipeline/unfinished_phrase.py): a turn that stops
+# there stays open a little longer. Accents count: "el" opens, "él" closes. "este" and "esta" are
+# left out: they also end a sentence ("quiero este").
+[unfinished_endings]
+open_words = [
+    "el", "la", "los", "las", "un", "una", "unos", "unas", "de", "del", "a", "al", "para",
+    "por", "con", "sin", "en", "entre", "hacia", "hasta", "desde", "y", "o", "ni", "que",
+    "pero", "mi", "mis", "tu", "tus", "su", "sus",
+]
+closed_phrases = ["la una"]
+closed_alone = ["una"]
+opening_changes = ["mejor", "más bien"]
+lead_ins = [
+    "no", "pues", "bueno", "y", "o", "pero", "ah", "eh", "ay", "espera", "espere", "perdón",
+    "disculpa",
+]
