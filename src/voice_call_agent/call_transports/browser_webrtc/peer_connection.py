@@ -1,6 +1,7 @@
 """The browser's WebRTC peer: answering its offer, waiting for it to connect, closing it."""
 
 import asyncio
+from collections.abc import Sequence
 from typing import Literal
 
 from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
@@ -16,13 +17,18 @@ CLOSE_TIMEOUT_SECONDS = 5.0
 _SETTLED_STATES = frozenset({"connected", "failed", "closed"})
 
 
-class BrowserOffer(BaseModel):
-    """The browser's SDP offer, with every ICE candidate already gathered (no trickle ICE)."""
+class SessionOffer(BaseModel):
+    """A browser's SDP offer, with every ICE candidate already gathered (no trickle ICE)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     sdp: str = Field(min_length=1, max_length=32_768)
     type: Literal["offer"]
+
+
+class BrowserOffer(SessionOffer):
+    """The offer of the practice page."""
+
     dialed_number: str | None = Field(default=None, max_length=16)
     """One of the practice lines (`GET /practice/lines`); without it the backend decides."""
 
@@ -39,12 +45,16 @@ class UnanswerableOfferError(ValueError):
     produced no answer."""
 
 
-async def answer_offer(offer: BrowserOffer) -> tuple[SmallWebRTCConnection, BrowserAnswer]:
-    """A peer connection for the offer, and the answer the browser applies."""
+async def answer_offer(
+    offer: SessionOffer, ice_servers: Sequence[str] = ()
+) -> tuple[SmallWebRTCConnection, BrowserAnswer]:
+    """A peer connection for the offer, and the answer the browser applies.
+
+    Without `ice_servers` only host addresses are gathered, enough on one machine.
+    """
     if not _offers_audio(offer.sdp):
         raise UnanswerableOfferError
-    # No ICE servers: the browser runs on this machine, so host candidates are enough.
-    connection = SmallWebRTCConnection(ice_servers=None)
+    connection = SmallWebRTCConnection(ice_servers=list(ice_servers) or None)
     try:
         await connection.initialize(sdp=offer.sdp, type=offer.type)
         # Pipecat's `SmallWebRTCConnection` methods carry no annotations.

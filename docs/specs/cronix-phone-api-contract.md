@@ -168,3 +168,43 @@ The agent retries `429`, `503`, a timeout and a connection failure, with the sam
 ## 8. Changes on the Cronix side
 
 Every change on the Cronix side of this contract follows the Cronix repository's definition of done: migrations, row-level security with its policies, the unique indexes this contract relies on and isolation tests between businesses, in the same change. Whatever that repository decides, the endpoints derive the business from `call_sid`, never from a request body.
+
+## 9. Client call link
+
+The agent serves a page a business's client opens from a link, to talk to the agent from the
+browser (ADR 0022). Cronix signs the link and sends it in its chat. **The agent's side is built;
+Cronix's side is not implemented yet**, and, as with the rest of this contract, it is defined
+there when it is.
+
+```
+https://<agent host>/call#v1.<payload>.<mac>
+```
+
+*   `payload` = base64url, without padding, of a UTF-8 JSON object with exactly these fields
+    (any other is refused):
+
+| Field | Type | Rule |
+|---|---|---|
+| `id` | string | 16 to 64 characters, random per link; calls are counted under it |
+| `line` | string | E.164 number of the business's voice line, as `to` in §4.1 |
+| `caller` | string | E.164 phone of the client the link is sent to, as `from` in §4.1 |
+| `business_name` | string | 1 to 120 characters; shown on the page only |
+| `exp` | integer | Unix seconds; after it the link does not work |
+
+*   `mac` = base64url, without padding, of `HMAC_SHA256(secret, "v1." + payload)`, where
+    `payload` is the encoded text above. `secret` is shared by both systems
+    (`CLIENT_CALL_LINK_SECRET` on the agent), at least 32 characters, and **not** the signing
+    secret of §2.
+*   `exp` is at most 24 hours ahead of the agent's clock, or the link is refused: sign with a
+    margin below 24 hours. The token is at most 4,096 characters.
+*   The token goes only in the fragment (after `#`), never in a path or query string.
+*   For a call from a link the agent sends §4.1 with `channel = "twilio"`, `to = line`,
+    `from = caller` and a `call_sid` of the form `link-<32 hex>`: the identity is **not** verified,
+    since a link can be forwarded.
+*   The agent limits the calls per `id` (3 an hour) and per `caller` (10 a day): a link to call
+    again later is a new one.
+
+```json
+{ "id": "3kQ9vXc1pLm7Ra2tYw8Zbg", "line": "+13055550101", "caller": "+13055550177",
+  "business_name": "Barbería Ana", "exp": 1800000000 }
+```

@@ -2,6 +2,7 @@ import re
 
 from voice_call_agent.call_session.session_builders import (
     build_browser_session,
+    build_client_link_session,
     build_twilio_session,
     build_whatsapp_session,
 )
@@ -41,3 +42,12 @@ def test_browser_practice_call_has_a_fictitious_caller_and_no_verified_identity(
 def test_a_practice_call_carries_the_line_it_dialed() -> None:
     assert build_browser_session("practice-1", "+1 (202) 555-0103").dialed_phone == "+12025550103"
     assert build_browser_session("practice-1").dialed_phone is None
+
+
+def test_a_client_link_call_has_the_links_caller_and_line_and_no_verified_identity() -> None:
+    session = build_client_link_session("link-1", "+13055550177", "+13055550101")
+    assert session.caller_phone == "+13055550177"
+    assert session.dialed_phone == "+13055550101"
+    assert not session.identity_verified  # A link can be forwarded.
+    assert session.line_kind == "twilio"  # The contract's kind for a dialed line.
+    assert session.trace_context().channel_label == "client_link"

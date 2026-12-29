@@ -1,0 +1,36 @@
+{
+  "es": {
+    "title": "Llamada",
+    "call": "Llamar",
+    "hang_up": "Colgar",
+    "checking": "Comprobando el enlace…",
+    "ready": "Toque Llamar para hablar.",
+    "microphone": "Permita el uso del micrófono.",
+    "connecting": "Conectando…",
+    "in_call": "En llamada.",
+    "ended": "La llamada terminó. Puede volver a llamar.",
+    "expired": "El enlace venció. Pida uno nuevo en el chat.",
+    "invalid": "El enlace no es válido. Ábralo de nuevo desde el chat o pida uno nuevo.",
+    "mic_blocked": "No se pudo usar el micrófono. Permita su uso o abra esta página en el navegador del teléfono.",
+    "busy": "No hay líneas libres. Intente de nuevo en unos minutos.",
+    "limit": "Se alcanzó el límite de llamadas. Intente más tarde.",
+    "failed": "No se pudo conectar. Revise la conexión e intente de nuevo."
+  },
+  "en": {
+    "title": "Call",
+    "call": "Call",
+    "hang_up": "Hang up",
+    "checking": "Checking the link…",
+    "ready": "Tap Call to talk.",
+    "microphone": "Allow the use of the microphone.",
+    "connecting": "Connecting…",
+    "in_call": "In a call.",
+    "ended": "The call ended. You can call again.",
+    "expired": "The link has expired. Ask for a new one in the chat.",
+    "invalid": "The link is not valid. Open it again from the chat or ask for a new one.",
+    "mic_blocked": "The microphone could not be used. Allow it, or open this page in your phone's browser.",
+    "busy": "No line is free. Try again in a few minutes.",
+    "limit": "The call limit has been reached. Try again later.",
+    "failed": "Could not connect. Check the connection and try again."
+  }
+}

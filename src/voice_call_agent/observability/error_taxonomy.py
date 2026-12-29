@@ -69,12 +69,17 @@ class ErrorCode(StrEnum):
     CALLER_ASKED_AGAIN_AFTER_SILENCE = "CALLER_ASKED_AGAIN_AFTER_SILENCE"
     # The end of a call.
     CALL_ENDED_BY_SILENCE = "CALL_ENDED_BY_SILENCE"
+    CALL_ENDED_BY_MAX_DURATION = "CALL_ENDED_BY_MAX_DURATION"
     # Capacity.
     CALL_REJECTED_NO_SLOT = "CALL_REJECTED_NO_SLOT"
     # Browser practice entry (development only).
     PRACTICE_CALL_NOT_CONNECTED = "PRACTICE_CALL_NOT_CONNECTED"
     PRACTICE_CLIENT_NOT_LOCAL = "PRACTICE_CLIENT_NOT_LOCAL"
     WEBRTC_CLOSE_TIMED_OUT = "WEBRTC_CLOSE_TIMED_OUT"
+    # Client call page.
+    CLIENT_CALL_LINK_REFUSED = "CLIENT_CALL_LINK_REFUSED"
+    CLIENT_CALL_LIMIT_REACHED = "CLIENT_CALL_LIMIT_REACHED"
+    CLIENT_CALL_NOT_CONNECTED = "CLIENT_CALL_NOT_CONNECTED"
     # Protections doing their job.
     WEBHOOK_SIGNATURE_INVALID = "WEBHOOK_SIGNATURE_INVALID"
     WEBHOOK_REPLAY_REJECTED = "WEBHOOK_REPLAY_REJECTED"
@@ -194,6 +199,28 @@ ERROR_CATALOG: dict[ErrorCode, ErrorSpec] = {
             "nobody answered; the caller was asked again",
         ),
         _outcome(ErrorCode.CALL_ENDED_BY_SILENCE, "nobody spoke; the agent ended the call"),
+        _outcome(
+            ErrorCode.CALL_ENDED_BY_MAX_DURATION,
+            "the call reached its longest duration; the agent ended it",
+            warning=True,
+        ),
+        _outcome(
+            ErrorCode.CLIENT_CALL_LINK_REFUSED,
+            "a call link that is not valid or has expired was refused",
+            security_event=True,
+            warning=True,
+        ),
+        _outcome(
+            ErrorCode.CLIENT_CALL_LIMIT_REACHED,
+            "too many calls from one link or one client; call refused",
+            security_event=True,
+            warning=True,
+        ),
+        _outcome(
+            ErrorCode.CLIENT_CALL_NOT_CONNECTED,
+            "a client's page never connected; call ended",
+            warning=True,
+        ),
         _outcome(ErrorCode.CALL_REJECTED_NO_SLOT, "no call slot free; call rejected", warning=True),
         _outcome(
             ErrorCode.PRACTICE_CALL_NOT_CONNECTED,

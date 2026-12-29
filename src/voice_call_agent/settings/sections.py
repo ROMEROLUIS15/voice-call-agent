@@ -146,6 +146,19 @@ class WhatsAppCallingSettings(_Section):
     """Timeout of each Graph API request (pre-accept, accept, reject, terminate)."""
 
 
+class ClientCallSettings(_Section):
+    """The client call page: the link's signing secret and what bounds its calls."""
+
+    link_secret: SecretStr
+    link_rate_limit: str
+    """Calls one link may start, in `limits` syntax (`3/hour`)."""
+    caller_rate_limit: str
+    """Calls one caller number may start, over all its links."""
+    max_duration_seconds: float = Field(gt=0)
+    stun_urls: tuple[str, ...]
+    """STUN servers of the service and of the page; empty: only host addresses."""
+
+
 class CallSupervisionSettings(_Section):
     """Per-instance concurrency limit and shutdown behaviour."""
 

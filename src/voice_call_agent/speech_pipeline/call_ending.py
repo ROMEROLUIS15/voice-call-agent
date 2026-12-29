@@ -1,9 +1,12 @@
-"""How a call ends when the agent does not end it: the caller hangs up, or nobody speaks.
+"""How a call ends when the agent does not end it: the caller hangs up, nobody speaks, or the
+call reaches its longest duration.
 
 The agent ending it is the booking flow's goodbye (`booking_flow.farewell`).
 """
 
-from collections.abc import Awaitable, Callable
+import asyncio
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 
 from pipecat.pipeline.worker import PipelineWorker
 from pipecat.processors.frame_processor import FrameProcessor
@@ -28,6 +31,23 @@ def report_silence_limit(worker: PipelineWorker) -> None:
         report_error(ErrorCode.CALL_ENDED_BY_SILENCE)
 
     worker.add_event_handler("on_idle_timeout", on_silence)
+
+
+@asynccontextmanager
+async def ended_after(runner: WorkerRunner, max_duration_secs: float | None) -> AsyncIterator[None]:
+    """Cancels the call, as a hang-up does, if the block outlasts `max_duration_secs`."""
+
+    async def end(seconds: float) -> None:
+        await asyncio.sleep(seconds)
+        report_error(ErrorCode.CALL_ENDED_BY_MAX_DURATION)
+        await runner.cancel()
+
+    limit = None if max_duration_secs is None else asyncio.create_task(end(max_duration_secs))
+    try:
+        yield
+    finally:
+        if limit is not None:
+            limit.cancel()
 
 
 def say_goodbye_when_unanswered(

@@ -27,7 +27,7 @@ from tests.call_trace_factory import SERVICES
 from tests.integration.speech_pipeline.test_conversation_runner import RecordingTraceSink
 from tests.practice_catalogs import NOW, barbershop_call, schedule
 from voice_call_agent.call_supervision.call_supervisor import CallSupervisor
-from voice_call_agent.call_transports.browser_webrtc import practice_routes
+from voice_call_agent.call_transports.browser_webrtc import browser_call, practice_routes
 from voice_call_agent.call_transports.browser_webrtc.peer_connection import (
     BrowserAnswer,
     BrowserOffer,
@@ -109,9 +109,9 @@ async def test_practice_cannot_book_after_business_lookup_failure(
     )
     peer, answer = object(), BrowserAnswer(sdp="answer", type="answer")
     monkeypatch.setattr(practice_routes, "answer_offer", AsyncMock(return_value=(peer, answer)))
-    monkeypatch.setattr(practice_routes, "wait_until_connected", AsyncMock(return_value=True))
-    monkeypatch.setattr(practice_routes, "close_peer", AsyncMock())
-    monkeypatch.setattr(practice_routes, "build_webrtc_transport", lambda _: transport)
+    monkeypatch.setattr(browser_call, "wait_until_connected", AsyncMock(return_value=True))
+    monkeypatch.setattr(browser_call, "close_peer", AsyncMock())
+    monkeypatch.setattr(browser_call, "build_webrtc_transport", lambda _: transport)
     supervisor = CallSupervisor(1)
     endpoints = practice_routes.BrowserPracticeEndpoints(
         supervisor,

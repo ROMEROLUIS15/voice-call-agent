@@ -41,6 +41,7 @@ from voice_call_agent.scheduling_backend.scheduling_port import SchedulingBacken
 from voice_call_agent.speech_pipeline.audio_format import AudioFormat
 from voice_call_agent.speech_pipeline.call_ending import (
     SILENCE_LIMIT_SECS,
+    ended_after,
     report_silence_limit,
     start_on_connect_and_stop_on_hang_up,
 )
@@ -138,7 +139,7 @@ class PipecatConversationRunner:
         # Errors and upstreams reported anywhere in this call's tasks land in its trace.
         with errors_recorded_by(recorder), upstreams_recorded_by(recorder):
             try:
-                await self._converse(transport, audio_format, recorder, plan, conversation)
+                await self._converse(transport, audio_format, recorder, plan, conversation, session)
             finally:
                 trace = recorder.finish()
                 await self._close_backend_call(session, trace.outcome)
@@ -161,6 +162,7 @@ class PipecatConversationRunner:
         recorder: CallTraceRecorder,
         plan: CallPlan,
         conversation: LLMContext,
+        session: CallSession,
     ) -> None:
         lock = lock_for(plan, self._factories, self._contents, recorder)
         assembled = await assemble_speech_pipeline(
@@ -195,7 +197,8 @@ class PipecatConversationRunner:
         report_silence_limit(worker)
         start_on_connect_and_stop_on_hang_up(transport, runner, start)
         await runner.add_workers(worker)
-        await runner.run()
+        async with ended_after(runner, session.max_duration_secs):
+            await runner.run()
 
     def _now_in(self, timezone: str) -> datetime:
         return self._clock().astimezone(ZoneInfo(timezone))
