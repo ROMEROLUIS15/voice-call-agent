@@ -5,6 +5,7 @@ The code says them because the model, rewording the ranges, misstated where they
 practice call: what the caller hears comes from the starts the backend offered.
 """
 
+from collections.abc import Sequence
 from datetime import date
 
 from voice_call_agent.booking_flow.booking_state import TimeChoice
@@ -72,20 +73,40 @@ def requested_for_model(content: ConversationContent, choice: TimeChoice) -> str
 
 
 def free_times_said(content: ConversationContent, choice: TimeChoice, today: date) -> str:
-    """What the caller hears: why the time asked for is not offered, then the free times closest
-    to it, at most `MAX_SAID_RANGES`."""
-    said = content.booking_flow.choices.said
-    every = free_ranges(choice.starts)
-    nearest = nearest_ranges(every, choice.taken, MAX_SAID_RANGES)
-    times = [_said_range(content, free) for free in nearest]
-    joined = ", ".join(times[:-1]) + said.last_joiner + times[-1] if len(times) > 1 else times[0]
-    if len(nearest) < len(every):
-        joined += said.more
-    return said.offer.format(
+    """What the caller hears on the offer: why the time asked for is not offered, then the free
+    times closest to it."""
+    nearest = first_said(choice)
+    return offer_said(
+        content,
+        choice.day,
+        today,
+        nearest,
         reason=_said_reason(content, choice),
-        day=spoken_day(content, choice.day, today),
-        times=joined,
+        more=len(nearest) < len(free_ranges(choice.starts)),
     )
+
+
+def first_said(choice: TimeChoice) -> list[FreeRange]:
+    """The ranges the offer says: at most `MAX_SAID_RANGES`, the closest to the time asked for."""
+    return nearest_ranges(free_ranges(choice.starts), choice.taken, MAX_SAID_RANGES)
+
+
+def offer_said(
+    content: ConversationContent,
+    day: date,
+    today: date,
+    ranges: Sequence[FreeRange],
+    *,
+    reason: str,
+    more: bool,
+) -> str:
+    """The line that offers `ranges`: `reason` before them, `more` when others are free."""
+    said = content.booking_flow.choices.said
+    times = [_said_range(content, free) for free in ranges]
+    joined = ", ".join(times[:-1]) + said.last_joiner + times[-1] if len(times) > 1 else times[0]
+    if more:
+        joined += said.more
+    return said.offer.format(reason=reason, day=spoken_day(content, day, today), times=joined)
 
 
 def _said_range(content: ConversationContent, free: FreeRange) -> str:

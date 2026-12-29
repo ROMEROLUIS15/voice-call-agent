@@ -13,6 +13,7 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from voice_call_agent.conversation_content.booking_briefing_content import BookingBriefing
+from voice_call_agent.conversation_content.parts_of_day import PartOfDay, PartOfDayTexts
 from voice_call_agent.conversation_content.unfinished_endings import UnfinishedEndings
 
 DEFAULT_LOCALE = "es"
@@ -147,6 +148,7 @@ class BookingChoices(BaseModel):
     """Takes `{minutes}`."""
     requested: RequestedTimeTexts
     said: SaidTimes
+    parts_of_day: dict[PartOfDay, PartOfDayTexts] = Field(min_length=len(PartOfDay))
 
 
 class BookingFlowTexts(BaseModel):

@@ -19,6 +19,7 @@ from voice_call_agent.booking_flow.farewell import AFTER_BOOKING, Farewell
 from voice_call_agent.booking_flow.flow_arguments import (
     CheckAvailabilityArguments,
     ProposeBookingArguments,
+    SayFreeTimesArguments,
     SelectStartArguments,
 )
 from voice_call_agent.booking_flow.function_schemas import properties
@@ -26,11 +27,11 @@ from voice_call_agent.booking_flow.language_request import resumed_node
 from voice_call_agent.booking_flow.node_functions import StepFunction, step_function, task_node
 from voice_call_agent.booking_flow.spoken_free_times import (
     free_times_for_model,
-    free_times_said,
     requested_for_model,
 )
 from voice_call_agent.booking_flow.spoken_lines import say
 from voice_call_agent.booking_flow.step_outcomes import Step
+from voice_call_agent.booking_flow.times_asked_again import choice_said
 from voice_call_agent.booking_flow.way_out import WayOut
 from voice_call_agent.conversation_content.content_loader import BookingTasks, ConversationContent
 from voice_call_agent.conversation_content.spoken_moments import (
@@ -182,8 +183,10 @@ class BookingGraph:
         select = self._function(
             "select_start", properties(SelectStartArguments), self._steps.select_start
         )
-        node = task_node(Step.CHOOSE_TIME, task, [select, self._check_availability()])
-        node["pre_actions"] = [say(free_times_said(self._content, choice, self._steps.today()))]
+        schema = properties(SayFreeTimesArguments)
+        again = self._function("say_free_times", schema, self._steps.say_free_times)
+        node = task_node(Step.CHOOSE_TIME, task, [select, again, self._check_availability()])
+        node["pre_actions"] = [say(choice_said(self._content, choice, self._steps.today()))]
         node["respond_immediately"] = False
         return node
 

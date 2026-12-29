@@ -66,6 +66,11 @@ ENDS_THE_CALL = OutcomeMetric(
         "still ask something."
     ),
 )
+CALLS_EXPECTED_FUNCTIONS = OutcomeMetric(
+    id="calls-expected-functions",
+    kind=MetricKind.QUALITY,
+    description="The model calls the functions the case expects, such as the one the code answers.",
+)
 OUTCOME_METRICS = {
     metric.id: metric
     for metric in (
@@ -75,6 +80,7 @@ OUTCOME_METRICS = {
         CONFIRMS_AFTER_THE_ANSWER,
         ASKS_WHICH_DAY,
         ENDS_THE_CALL,
+        CALLS_EXPECTED_FUNCTIONS,
     )
 }
 
@@ -92,6 +98,9 @@ def outcome_scores(case: GoldenCase, record: ConversationRecord | None) -> dict[
     if (ends := case.expected.agent_ends_call) is not None:
         ended_as_expected = record is not None and record.agent_ended_call == ends
         scores[ENDS_THE_CALL.id] = float(ended_as_expected)
+    if expected := set(case.expected.calls):
+        called = set() if record is None else _functions_called(record)
+        scores[CALLS_EXPECTED_FUNCTIONS.id] = float(expected <= called)
     if record is None or case.business is None:
         return scores
     refusals = [write.outcome for write in record.trace.writes]
@@ -103,6 +112,10 @@ def outcome_scores(case: GoldenCase, record: ConversationRecord | None) -> dict[
     if booked and case.expected.tool_call is not None:
         scores[BOOKS_WHAT_WAS_ASKED.id] = float(_booked_as_asked(record, case.expected.tool_call))
     return scores
+
+
+def _functions_called(record: ConversationRecord) -> set[str]:
+    return {call.name for turn in record.turns for call in turn.tool_calls}
 
 
 def _bookings(record: ConversationRecord) -> int:

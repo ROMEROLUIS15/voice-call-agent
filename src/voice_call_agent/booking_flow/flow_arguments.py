@@ -10,10 +10,21 @@ the caller's own words and language, which the code reads with the call's locale
 are in every language the agent speaks (ADR 0021).
 """
 
+from collections.abc import Mapping
 from datetime import time
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchema
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    WithJsonSchema,
+    field_validator,
+)
+
+from voice_call_agent.conversation_content.parts_of_day import PartOfDay
 
 ClockTime = Annotated[time, WithJsonSchema({"type": "string"})]
 """A time as HH:MM, checked by the code, not by the schema: a provider that validates tool calls
@@ -101,6 +112,28 @@ class CheckAvailabilityArguments(_Arguments):
 class SelectStartArguments(_Arguments):
     start: ClockTime = Field(description="One of the free start times offered, as HH:MM.")
     client_name: ClientName | None = Field(default=None, description=_NAME_IF_SAID)
+
+
+class SayFreeTimesArguments(_Arguments):
+    """A part of the day. A string, not an enum, for the reason above."""
+
+    part_of_day: str | None = Field(
+        default=None,
+        description=(
+            "morning, afternoon or evening, only when the caller asks about that part of the "
+            "day (mañana, tarde, noche / morning, afternoon, evening)."
+        ),
+    )
+
+    @field_validator("part_of_day")
+    @classmethod
+    def _a_part(cls, name: str | None, info: ValidationInfo) -> str | None:
+        """The part named, as `PartOfDay` spells it: the context holds each locale's names."""
+        if name is None:
+            return None
+        names: Mapping[str, str] = info.context or {}
+        said = name.strip().casefold()
+        return PartOfDay(names.get(said, said)).value
 
 
 class ProposeBookingArguments(_Arguments):

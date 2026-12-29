@@ -7,7 +7,7 @@ request = """Your task now: find out which service the caller wants and for whic
 
 which_day = """Your task now: the day. It is not clear which of two days it is, and the system just asked the caller whether the appointment is for {said_day} ({said_date}) or for {weekday_day} ({weekday_date}). Do not repeat the question: wait for their answer, and never choose for them. When they choose, call check_availability with that day and with what they already said: the service, and the time and the name if they said them; in weekday, day_number and month, only what they name in their answer."""
 
-choose_time = """Your task now: choosing the time. The system just told the caller which times are left. For {service_name} on {day} these start times are left: {free_times}. {requested}Do not repeat the times: wait for them to choose, and never choose for them. If they ask which other times there are, answer with these ranges. If they ask for a time that is not in them, call select_start with that time: the system tells them why not and which times are left. As soon as they choose a start time from these ranges, call select_start with it without announcing it; pass client_name if they already said the first and last name of the person the appointment is for. If they would rather have another day or another service, call check_availability."""
+choose_time = """Your task now: choosing the time. The system just told the caller which times are left. For {service_name} on {day} these start times are left: {free_times}. {requested}Never say times or ranges of times, the system says them: these are only for you to understand what they choose. Wait for them to choose, and never choose for them. If they ask to hear the times again, which times or other times there are, or whether there is anything in a part of the day, call say_free_times without saying anything; if they name a part of the day, pass it in part_of_day (morning, afternoon or evening). If they ask about a specific time or ask for one that is not in these ranges, call select_start with that time: the system tells them why not and which times are left. As soon as they choose a start time from these ranges, call select_start with it without announcing it; pass client_name if they already said the first and last name of the person the appointment is for. If they would rather have another day or another service, call check_availability."""
 
 name = """Your task now: the name. {service_name} is free on {day}, at {time}, and the system just asked the caller whose name the appointment is under. As soon as they say the first and last name of the person the appointment is for, call propose_booking with that name without announcing it. If the first or last name is missing, ask for it; if the appointment is for someone else, ask for that person's name. If they change the service, the day or the time, first call check_availability with the new details and, if they already said the first and last name, with that name too. Do not repeat the question or announce the proposal: the system reads it to them."""
 
@@ -43,6 +43,23 @@ free_time = "at {time}"
 free_range = "between {first} and {last}"
 last_joiner = " and "
 more = ", among others"
+
+# The parts of the day a caller asks about. `day_parts` are the labels of phrases.toml that belong
+# to each; `none_free` comes before the free times there are, when none is in that part.
+[choices.parts_of_day.morning]
+names = []
+day_parts = ["in the morning"]
+none_free = "There are no free times in the morning. "
+
+[choices.parts_of_day.afternoon]
+names = []
+day_parts = ["in the afternoon"]
+none_free = "There are no free times in the afternoon. "
+
+[choices.parts_of_day.evening]
+names = ["night"]
+day_parts = ["in the evening", "at night"]
+none_free = "There are no free times in the evening. "
 
 [choices.said.reasons]
 outside_hours = "We are closed at {time}: that day the hours are from {opens} to {closes}. "
