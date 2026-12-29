@@ -36,20 +36,17 @@ from voice_call_agent.booking_flow.step_outcomes import (
     StepOutcome,
     answering,
     confirmation_refused,
+    day_fields,
+    nothing_to_choose,
     validated_arguments,
 )
 from voice_call_agent.booking_flow.time_check import HeardTimes
+from voice_call_agent.booking_flow.times_asked_again import times_asked
 from voice_call_agent.conversation_content.content_loader import ConversationContent
-from voice_call_agent.conversation_content.spoken_moments import (
-    booked_then,
-    day_closed,
-    day_full,
-    spoken_day,
-)
+from voice_call_agent.conversation_content.spoken_moments import booked_then
 from voice_call_agent.scheduling_backend.scheduling_models import (
     AvailabilityResult,
     AvailableSlots,
-    ClosedDay,
     ServiceOffering,
     WeeklyHours,
 )
@@ -84,7 +81,8 @@ class BookingSteps:
         self.call_id = call_id
         self.today = today
         self._heard_days = HeardDays(caller_words, day_languages, turns=turns)
-        self._times = HeardTimes(caller_words, turns, day_languages or (content,))
+        self._languages = day_languages or (content,)
+        self._times = HeardTimes(caller_words, turns, self._languages)
         self._weekly_hours = weekly_hours
         self._catalog = {service.id: service for service in catalog}
         self._backend = backend
@@ -142,6 +140,12 @@ class BookingSteps:
         if (name := call.client_name or self._client_name) is not None:
             return await answering(self.content, self._propose(self.slot, name))
         return StepOutcome({"status": "selected", "start": clock_time(start)}, Step.NAME)
+
+    async def say_free_times(self, arguments: Mapping[str, Any]) -> StepOutcome:
+        outcome, self.choice = times_asked(
+            arguments, self.choice, self.content, self._languages, self._guard.caller_turns()
+        )
+        return outcome
 
     async def propose_booking(self, arguments: Mapping[str, Any]) -> StepOutcome:
         call = validated_arguments(ProposeBookingArguments, arguments)
@@ -207,17 +211,10 @@ class BookingSteps:
         """The service's availability that day (`known` if already read), and where the
         conversation goes with it."""
         result = known or await self._backend.availability(self.call_id, service.id, asked)
-        # The weekday is the code's, never the model's arithmetic (ADR 0019).
         today = self.today()
-        day = {"day": asked.isoformat(), "day_spoken": spoken_day(self.content, asked, today)}
-        if isinstance(result, ClosedDay):
-            said = day_closed(self.content, asked, today)
-            return StepOutcome({"status": result.kind, **day}, Step.REQUEST, said)
-        if not isinstance(result, AvailableSlots):
-            return StepOutcome({"status": result.kind, **day}, None)
-        if not result.slots:
-            said = day_full(self.content, asked, today)
-            return StepOutcome({"status": "no_free_starts", **day}, Step.REQUEST, said)
+        if not isinstance(result, AvailableSlots) or not result.slots:
+            return nothing_to_choose(self.content, result, asked, today)
+        day = day_fields(self.content, asked, today)
         if start is not None and start in result.slots:
             self.slot = Slot(service, asked, start)
             if (name := client_name or self._client_name) is not None:
@@ -252,8 +249,7 @@ class BookingSteps:
         result = await self._guard.propose(slot.service.id, slot.day, slot.start, client_name)
         if isinstance(result, Proposed):  # Read back and booked with the call's name for it.
             self.proposal = result.model_copy(update={"service_name": self._said(slot.service)})
-            said = spoken_day(self.content, slot.day, self.today())
-            day = {"day": slot.day.isoformat(), "day_spoken": said}
+            day = day_fields(self.content, slot.day, self.today())
             proposed = {"service": self._said(slot.service), **day, "start": clock_time(slot.start)}
             return StepOutcome({"status": "proposed", **proposed}, Step.CONFIRM)  # No name.
         if result.reason is ProposalRefusal.SLOT_NOT_OFFERED and result.available_starts:

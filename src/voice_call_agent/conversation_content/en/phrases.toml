@@ -215,3 +215,16 @@ one_hour = "an hour"
 some_hours = "{hours} hours"
 some_minutes = "{minutes} minutes"
 hours_and_minutes = "{hours} and {minutes}"
+
+# Where a caller's sentence is not over (speech_pipeline/unfinished_phrase.py): a turn that stops
+# there stays open a little longer. "this", "in", "so", "her" and "his" are left out: they also
+# end a sentence ("it's this", "I'm in", "I think so").
+[unfinished_endings]
+open_words = [
+    "the", "an", "a", "to", "for", "at", "on", "of", "from", "and", "or", "but", "with",
+    "my", "your", "our", "their",
+]
+closed_phrases = []
+closed_alone = []
+opening_changes = ["actually", "rather", "better", "or maybe"]
+lead_ins = ["no", "well", "oh", "so", "and", "but", "or", "um", "uh", "wait", "sorry"]

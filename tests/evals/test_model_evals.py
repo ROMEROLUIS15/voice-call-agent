@@ -625,3 +625,16 @@ def test_a_case_that_says_nothing_about_ending_the_call_is_not_scored_on_it() ->
     case = golden_case("book-appointment-over-whatsapp")
     assert "ends-the-call" not in outcome_scores(case, _record(CallOutcome.BOOKED))
     assert regression_margin("ends-the-call", MetricKind.QUALITY) > 0
+
+
+@pytest.mark.parametrize(
+    ("called", "score"), [(("say_free_times",), 1.0), (("check_availability",), 0.0)]
+)
+def test_a_function_the_case_expects_is_scored(called: tuple[str, ...], score: float) -> None:
+    case = golden_case("free-times-asked-again-at-a-barbershop")
+    record = _record(CallOutcome.BOOKED)
+    calls = tuple(RecordedToolCall(name, {}, {}) for name in called)
+    turn = SpokenTurn(role="assistant", text="", tool_calls=calls)
+    record = replace(record, turns=(turn,))
+    assert outcome_scores(case, record)["calls-expected-functions"] == score
+    assert outcome_scores(case, None)["calls-expected-functions"] == 0.0

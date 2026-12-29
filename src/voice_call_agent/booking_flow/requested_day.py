@@ -14,6 +14,7 @@ from voice_call_agent.booking_flow.day_correction import (
     replaced_by,
     turns_read,
 )
+from voice_call_agent.booking_flow.day_discussed import meant_near, week_named
 from voice_call_agent.booking_flow.day_mentions import Turn, Vocabulary
 from voice_call_agent.booking_flow.flow_arguments import CheckAvailabilityArguments
 from voice_call_agent.booking_flow.named_day import (
@@ -49,6 +50,8 @@ class HeardDays:
     """What the caller said, one transcript at a time, the latest last."""
     settled: set[date] = field(default_factory=set)
     """Days worked out from the caller's words earlier in the call and said by the code."""
+    talked: dict[str, list[date]] = field(default_factory=dict)
+    """By service id, the single dates settled, the last one being the day talked about."""
     open_question: DayQuestion | None = None
     """The question the code asked last and no day has answered."""
     asked_at: int = 0
@@ -81,6 +84,7 @@ def requested_day(
         heard_days.settled |= {day.said_date, day.weekday_date}
     elif isinstance(day, date):
         heard_days.settled.add(day)
+        heard_days.talked.setdefault(call.service_id, []).append(day)
     return day
 
 
@@ -136,7 +140,11 @@ def _asked_day(
         answer = answered(asked, new, today, vocabulary)  # The words answer, not the model.
         if not isinstance(answer, AnotherDay):
             return asked if answer is None else answer
-    day = _worked_out(call, content, today)
+    turns = turns_read(said_turns or (heard_days.caller_words(),), vocabulary, others)
+    talked = heard_days.talked.get(call.service_id, [])
+    if week_named(turns[-1], vocabulary):  # The caller says which week: nothing to carry over.
+        talked = []
+    call, day = _meant(call, content, today, talked, turns)
     if isinstance(day, StepOutcome):  # Words that name no day are answered first.
         return day
     settled = isinstance(day, date) and day in heard_days.settled
@@ -145,11 +153,26 @@ def _asked_day(
         if isinstance(heard, StepOutcome):  # The caller said none of it: the code asks.
             return heard
         if heard is not call:
-            call, day = heard, _worked_out(heard, content, today)
+            call, day = _meant(heard, content, today, talked, turns)
     if not isinstance(day, date):
         return day
-    turns = turns_read(said_turns or (heard_days.caller_words(),), vocabulary, others)
-    return _left_by_the_words(call, content, today, day, turns, vocabulary, settled=settled)
+    anchor = talked[-1] if talked else None
+    other = replaced_by(day, turns, today, vocabulary, said=settled, talked=anchor)
+    return _left_by_the_words(call, content, today, day, other, turns, settled=settled)
+
+
+def _meant(
+    call: CheckAvailabilityArguments,
+    content: ConversationContent,
+    today: date,
+    talked: Sequence[date],
+    turns: Sequence[Turn],
+) -> tuple[CheckAvailabilityArguments, date | DayQuestion | StepOutcome]:
+    """The day worked out from the arguments, near the day talked about if there is one."""
+    day = _worked_out(call, content, today)
+    if not (talked and isinstance(day, date)):
+        return call, day
+    return meant_near(call, day, talked, turns, today)
 
 
 def _left_by_the_words(
@@ -157,13 +180,12 @@ def _left_by_the_words(
     content: ConversationContent,
     today: date,
     day: date,
+    other: date | Retracted | None,
     turns: Sequence[Turn],
-    vocabulary: Vocabulary,
     *,
     settled: bool,
 ) -> date | DayQuestion | StepOutcome:
-    """The day itself, or what the caller's later words make of it."""
-    other = replaced_by(day, turns, today, vocabulary, said=settled)
+    """The day itself, or what the caller's later words make of it: `other`."""
     if isinstance(other, date):
         return _corrected(day, other, today)
     if isinstance(other, Retracted):

@@ -1,0 +1,116 @@
+"""Which words leave a caller's sentence open, in both languages at once."""
+
+import pytest
+
+from voice_call_agent.conversation_content.content_loader import load_supported_contents
+from voice_call_agent.speech_pipeline.unfinished_phrase import unfinished_phrases
+
+_UNFINISHED = unfinished_phrases(load_supported_contents().values())
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "para el",
+        "Quiero una cita para el",
+        "¿Me puede anotar? Es para la",
+        "el jueves a",
+        "a las tres y",
+        "quisiera un corte con",
+        "pasado mañana por",
+        "necesito cambiar la de",
+        "el día que",
+        "me viene bien, pero",
+        "es para mi",
+        "puede ser el lunes o...",
+        "un turno en,",
+        "desde las cuatro hasta",
+        "Mejor...",
+        "no, mejor",
+        "Pues mejor",
+        "o mejor",
+        "Quiero el lunes. Mejor...",
+        "el lunes no, mejor",
+        "más bien",
+        "I'd like to come on the",
+        "a haircut for",
+        "Can we do it at",
+        "Friday or",
+        "the same time and",
+        "I want to move it to",
+        "it is for my",
+        "Actually...",
+        "no, actually",
+        "rather",
+        "No, better",
+        "or maybe",
+        "Or rather",
+        "well, actually",
+        "bueno, mejor",
+        "no, or better",
+        "No, espera, mejor",
+        "No, espere, mejor",
+        "perdón, mejor",
+        "disculpa, mejor",
+        "No, wait, actually",
+        "sorry, actually",
+        "quiero una",
+        "Quiero un haircut para el",
+        "the martes, pero",
+        "el viernes, and",
+    ],
+)
+def test_an_open_sentence_is_unfinished(said: str) -> None:
+    assert _UNFINISHED(said)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "",
+        "...",
+        "sí",
+        "Sí.",
+        "no",
+        "ok",
+        "yes",
+        "es para él",
+        "es para mí",
+        "que me lo dé",
+        "un té",
+        "claro que sí",
+        "a la una",
+        "Mejor a la una.",
+        "a las tres pm...",
+        "a las tres p. m.",
+        "el treinta",
+        "me llamo Rosalinda",
+        "para el viernes",
+        "el martes es mejor",
+        "me queda mejor",
+        "el martes, mejor",
+        "that's better",
+        "mucho mejor",
+        "I'd rather",
+        "Sí, mejor",
+        "Perfecto, mejor",
+        "Una.",
+        "una",
+        "Yes, actually.",
+        "Tuesday, rather",
+        "it's this one",
+        "I'm in",
+        "I think so",
+        "with her",
+        "quiero este",
+        "me sirve esta",
+        "¿para qué?",
+        "o el?",
+        "what's it for?",
+        "¡Mejor!",
+        "that works for me",
+        "nine thirty",
+    ],
+)
+def test_a_finished_answer_is_not_held(said: str) -> None:
+    assert not _UNFINISHED(said)

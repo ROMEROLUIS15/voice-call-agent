@@ -50,6 +50,8 @@ from voice_call_agent.speech_pipeline.pipeline_assembly import (
     SpeechServiceFactories,
     assemble_speech_pipeline,
 )
+from voice_call_agent.speech_pipeline.turn_hold import UNFINISHED_HOLD_SECS, TurnHold
+from voice_call_agent.speech_pipeline.unfinished_phrase import unfinished_phrases
 from voice_call_agent.speech_pipeline.unheard_caller import CallerWaits, UnheardCaller
 
 
@@ -84,6 +86,7 @@ class PipecatConversationRunner:
         silence_limit_secs: float = SILENCE_LIMIT_SECS,
         answer_wait_secs: float = ANSWER_WAIT_SECS,
         caller_waits: CallerWaits | None = None,
+        unfinished_hold_secs: float = UNFINISHED_HOLD_SECS,
     ) -> None:
         """`contents` holds each loaded locale's content: a call starts in `default_locale` and,
         with more than one, locks the caller's language on their first turn of two words or more.
@@ -100,6 +103,8 @@ class PipecatConversationRunner:
         self.silence_limit_secs = silence_limit_secs
         self._answer_wait_secs = answer_wait_secs
         self._caller_waits = caller_waits or CallerWaits()
+        # Every loaded language's endings at once: callers mix them.
+        self._turn_hold = TurnHold(unfinished_phrases(contents.values()), unfinished_hold_secs)
 
     async def run(
         self,
@@ -165,6 +170,7 @@ class PipecatConversationRunner:
             conversation,
             language_lock=lock,
             user_idle_secs=self._caller_waits.silence_secs,
+            turn_hold=self._turn_hold,
         )
         unheard = UnheardCaller(
             assembled.context_aggregator.user(),

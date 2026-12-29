@@ -172,8 +172,10 @@ What changes in Cronix is tracked here, not in Cronix's own specs, unless the ch
         practice calls after it (2026-10-31), speech-to-text took 0.3 to 1.8 s per turn, never
         above 2 s; once it closed a turn after its first two words, and the agent asked again.
         Whether the cap or Flux's own end of turn closed it is not in the log. 3,500 ms since
-        2026-12-29: the cap closed two turns of a caller who was thinking (manifest §10). Next: Flux's eager
-        end of turn on its own.
+        2026-12-29: the cap closed two turns of a caller who was thinking (manifest §10). The turns
+        Flux closes by its own confidence on an unfinished sentence, which the cap does not reach,
+        are held up to 2.5 s more; in one practice call (2026-12-29) the held turn went on and got
+        one reply. Next: Flux's eager end of turn on its own.
   - [x] A weekday and a date that disagree ("el jueves cuatro" on a Wednesday) were booked
         without asking in the model evals (2026-10-31). The code now compares them with the
         calendar and asks which day before offering anything (`asks-which-day`, security). In a
@@ -376,6 +378,11 @@ What changes in Cronix is tracked here, not in Cronix's own specs, unless the ch
         `spoken_over`); the next occurrence names the cause. Suspected, not proven: a caller turn
         whose stop never arrived leaves the caller counted as speaking, so every read-back after
         it is spoken over from its first word.
+  - [x] Asked for the free times again, the model reworded the ranges and gave a morning start
+        the wrong part of the day (a practice call, 2026-12-29). The code now says them
+        (`say_free_times`: again, others or a part of the day) and the task forbids the model to.
+        Golden case `free-times-asked-again-at-a-barbershop`; model evals 2026-12-29: the model
+        called the function in the three repetitions.
 
 ## Plan from here (2026-10-31)
 

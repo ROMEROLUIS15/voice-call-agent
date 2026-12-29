@@ -4,7 +4,8 @@ A stall is a turn the conversation could not use: a service the business does no
 the code has to ask between two of, a time chosen that is not free or that the caller did not
 say, a read-back spoken over, or the model saying nothing. Normal conversation (a closed day, a
 time taken, a change of mind) moves the call on and starts the count over; the model's own slips,
-which the code corrects before the caller notices, neither count nor start it over.
+which the code corrects before the caller notices, neither count nor start it over; nor does a
+caller asking to hear the free times again.
 """
 
 from voice_call_agent.booking_flow.step_outcomes import JsonObject
@@ -32,6 +33,8 @@ SLIPS = frozenset(
     }
 )
 """The model's own slips, which the code corrects before the caller notices."""
+ASIDES = frozenset({"times_said"})
+"""Asked to hear the free times: not a failed step, and no progress either."""
 LIMIT = 3
 
 
@@ -52,7 +55,7 @@ class StallCount:
     def tally(self, result: JsonObject) -> bool:
         """Counts a step's result; whether it is the stall that reaches the limit."""
         status = result.get("status")
-        if status in SLIPS:
+        if status in SLIPS | ASIDES:
             return False
         if status in STALLS:
             return self.stalled()

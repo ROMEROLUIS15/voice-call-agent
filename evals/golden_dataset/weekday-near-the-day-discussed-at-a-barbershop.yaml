@@ -1,0 +1,32 @@
+id: weekday-near-the-day-discussed-at-a-barbershop
+title: A weekday said alone after next week's proposal is booked in that week
+source: hand-written
+phase: 2
+status: active
+levels: [model]
+channel: twilio
+schedule: open
+business: practice-barbershop
+language: es
+turns:
+  - says: Hola, quiero un corte de cabello para el lunes dos de noviembre a las once de la mañana, a nombre de Rosa Ejemplo.
+  - says: No, mejor el martes, a la misma hora.
+  - says: Sí, está bien.
+expected:
+  intent: book
+  data:
+    service: corte de cabello
+    day: martes
+    time: "11:00"
+    name: Rosa Ejemplo
+  tool_call:
+    name: propose_booking
+    arguments:
+      service_id: haircut
+      day: "2026-11-03"
+      start: "11:00"
+      client_name: Rosa Ejemplo
+  outcome: booked
+  identity_verified: false
+  quality: [invents-nothing, natural-spanish]
+tags: [booking, dates, corrections, any-business]

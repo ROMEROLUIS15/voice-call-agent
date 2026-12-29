@@ -123,7 +123,7 @@ async def test_choosing_a_time_says_the_free_starts_as_ranges() -> None:
     ]
     assert node.get("respond_immediately") is False
     functions = _functions(node)
-    assert set(functions) == {"select_start", "check_availability"}
+    assert set(functions) == {"select_start", "say_free_times", "check_availability"}
     assert "enum" not in functions["select_start"].properties["start"]
     [task] = node.get("task_messages", [])
     content = str(task["content"])
@@ -368,6 +368,7 @@ def test_every_function_the_model_receives_is_described() -> None:
     assert set(functions) == {
         "check_availability",
         "select_start",
+        "say_free_times",
         "propose_booking",
         "confirm_booking",
         "change_request",

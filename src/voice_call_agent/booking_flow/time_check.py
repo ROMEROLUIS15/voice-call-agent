@@ -81,7 +81,9 @@ class HeardTimes:
                 return start
             if start not in choice.starts:
                 return other
-        picked = picked_time(latest, vocabulary, choice.starts)
+        # "The first one" is the first of the times last said; a time said counts among all.
+        listed = choice.again.said if choice.again else choice.starts
+        picked = picked_time(latest, vocabulary, listed)
         if picked is not None and not times_said(latest, vocabulary):
             return picked
         if picked := hour_alone(latest, vocabulary, choice.starts):

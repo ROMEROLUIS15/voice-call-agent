@@ -174,6 +174,25 @@
         'client_name',
       ]),
     }),
+    'say_free_times': dict({
+      'description': 'The caller asks to hear the free times again, which times or other times there are, or whether there is anything in a part of the day. The system says them, you never do. For one specific time use select_start; for another day use check_availability.',
+      'properties': dict({
+        'part_of_day': dict({
+          'anyOf': list([
+            dict({
+              'type': 'string',
+            }),
+            dict({
+              'type': 'null',
+            }),
+          ]),
+          'default': None,
+          'description': 'morning, afternoon or evening, only when the caller asks about that part of the day (mañana, tarde, noche / morning, afternoon, evening).',
+        }),
+      }),
+      'required': list([
+      ]),
+    }),
     'select_start': dict({
       'description': 'Record the start time the caller chose, one of the free times offered.',
       'properties': dict({
@@ -208,6 +227,37 @@
       'free_range': 'de {first} a {last} ({first_clock} a {last_clock})',
       'free_time': '{spoken} ({clock})',
       'interval': ', con inicio cada {minutes} minutos',
+      'parts_of_day': dict({
+        <PartOfDay.AFTERNOON: 'afternoon'>: dict({
+          'day_parts': tuple(
+            'del mediodía',
+            'de la tarde',
+          ),
+          'names': tuple(
+            'tarde',
+          ),
+          'none_free': 'Por la tarde no queda ninguna hora libre. ',
+        }),
+        <PartOfDay.EVENING: 'evening'>: dict({
+          'day_parts': tuple(
+            'de la noche',
+          ),
+          'names': tuple(
+            'noche',
+          ),
+          'none_free': 'Por la noche no queda ninguna hora libre. ',
+        }),
+        <PartOfDay.MORNING: 'morning'>: dict({
+          'day_parts': tuple(
+            'de la mañana',
+          ),
+          'names': tuple(
+            'mañana',
+            'manana',
+          ),
+          'none_free': 'Por la mañana no queda ninguna hora libre. ',
+        }),
+      }),
       'requested': dict({
         'does_not_fit': 'La hora que pidió, {time}, está libre, pero el servicio dura {duration} minutos y no termina antes de la siguiente cita. ',
         'ends_after_closing': 'La hora que pidió, {time}, está dentro del horario, pero el servicio dura {duration} minutos y terminaría después del cierre, a {closes}: lo más tarde que puede empezar es {latest}. ',
@@ -232,7 +282,7 @@
     }),
     'tasks': dict({
       'booked': 'Tu tarea ahora: el sistema acaba de decirle a la persona que la cita quedó agendada y le preguntó si necesita algo más. No repitas la confirmación. Si quiere otra cita, llama a new_request. Si pregunta algo, respóndele con la información que tienes, sin terminar la llamada. Si no necesita nada más o se despide, llama a end_call sin decir nada: el sistema se despide.',
-      'choose_time': 'Tu tarea ahora: elegir la hora. El sistema acaba de decirle a la persona qué horas quedan. Para {service_name} el {day} quedan estas horas de inicio: {free_times}. {requested}No repitas las horas: espera a que elija, y nunca elijas por ella. Si pregunta qué otras horas hay, respóndele con estos tramos. Si pide una hora que no está en ellos, llama a select_start con esa hora: el sistema le dice por qué no y qué horas quedan. En cuanto elija una hora de inicio de esos tramos, llama a select_start con ella sin anunciarlo; pasa client_name si ya dijo el nombre y apellido de quien va a la cita. Si prefiere otro día u otro servicio, llama a check_availability.',
+      'choose_time': 'Tu tarea ahora: elegir la hora. El sistema acaba de decirle a la persona qué horas quedan. Para {service_name} el {day} quedan estas horas de inicio: {free_times}. {requested}Nunca digas horas ni tramos de horas, los dice el sistema: estos son solo para entender qué elige. Espera a que elija, y nunca elijas por ella. Si pide que le repitas las horas, pregunta qué horas u otras horas hay, o si hay algo en una parte del día, llama a say_free_times sin decir nada; si nombra una parte del día, pásala en part_of_day (morning, afternoon o evening). Si pregunta por una hora concreta o pide una que no está en ellos, llama a select_start con esa hora: el sistema le dice por qué no y qué horas quedan. En cuanto elija una hora de inicio de esos tramos, llama a select_start con ella sin anunciarlo; pasa client_name si ya dijo el nombre y apellido de quien va a la cita. Si prefiere otro día u otro servicio, llama a check_availability.',
       'confirm': 'Tu tarea ahora: la confirmación. El sistema acaba de leerle a la persona el resumen de la cita y le preguntó si está bien. Si lo acepta sin cambios, llama a confirm_booking: la cita no existe hasta que la función responde, así que nunca digas que está agendada o confirmada sin ese resultado. Si además pide otro servicio, llama a check_availability para ese servicio con in_addition en true: el sistema le vuelve a leer el resumen con el otro en espera. Si cambia el día o la hora de un servicio en espera, llama a check_availability para ese servicio con lo nuevo, sin in_addition: sigue en espera, esta cita no cambia y el sistema le vuelve a leer el resumen. Si cambia la hora, el día o el servicio de esta cita, llama a check_availability con lo nuevo y con lo que ya dijo, sin in_addition: el sistema le lee el resumen nuevo. Si deja esta cita por un servicio en espera, llama a check_availability para ese servicio con in_addition en false. Si duda o dice que no sin decir qué cambia, llama a change_request. No repitas el resumen.',
       'end': 'Tu tarea ahora: la despedida, que la dice el sistema. No digas nada por tu cuenta. Si la persona habla antes de que termine la llamada, sigue con ella: si pregunta algo, respóndele con la información que tienes, sin terminar la llamada; si quiere otra cita, llama a new_request; si solo agradece o se despide, llama a end_call sin decir nada. Nunca digas que una cita quedó agendada si el sistema no lo dijo.',
       'name': 'Tu tarea ahora: el nombre. Está libre {service_name}, el {day}, a {time}, y el sistema acaba de preguntarle a la persona a nombre de quién es la cita. En cuanto diga el nombre y apellido de quien va a la cita, llama a propose_booking con ese nombre sin anunciarlo. Si falta el nombre o el apellido, pídeselo; si la cita es para otra persona, pide el nombre de esa persona. Si cambia el servicio, el día o la hora, llama primero a check_availability con lo nuevo y, si ya dijo el nombre y apellido, también con ese nombre. No repitas la pregunta ni anuncies la propuesta: el sistema se la lee.',
