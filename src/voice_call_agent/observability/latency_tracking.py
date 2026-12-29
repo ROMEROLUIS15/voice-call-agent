@@ -28,7 +28,12 @@ class CallLatencyTracker:
     def record(self, breakdown: LatencyBreakdown) -> None:
         """Record a measured interval: the greeting or one of the caller's turns."""
         if breakdown.measured_from is MeasuredFrom.CLIENT_CONNECTED:
-            self.greeting_ms = breakdown.total_secs * 1000
+            # The observer also counts from the connection a turn whose start an interruption
+            # cleared: only the first measurement, before any turn, is the greeting's.
+            if self.greeting_ms is None and not self.turns:
+                self.greeting_ms = breakdown.total_secs * 1000
+            else:
+                self._log.info("caller turn latency was not measured")
         elif breakdown.measured_from is MeasuredFrom.USER_SILENCE:
             turn = group_turn_segments(breakdown)
             self.turns.append(turn)
