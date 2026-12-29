@@ -15,7 +15,9 @@ from voice_call_agent.booking_flow.named_day import (
     DayQuestion,
     NamedDay,
     UnknownNamedDayError,
+    day_near,
     day_said,
+    next_week_day,
 )
 
 
@@ -33,12 +35,20 @@ def matches(said: Mention, day: date, today: date) -> bool:
         return day == today + timedelta(days=said.offset)
     if said.number is not None:
         return day.day == said.number and said.month in (None, day.month - 1)
-    following = today + timedelta(days=7 - today.weekday() + day.weekday())
+    following = next_week_day(day.weekday(), today)
     return day.weekday() == said.weekday and (not said.next_week or day == following)
 
 
-def date_of(said: Mention, today: date, vocabulary: Vocabulary) -> date | None:
-    """The date the words name, `None` when there is no such date."""
+def date_of(
+    said: Mention, today: date, vocabulary: Vocabulary, talked: date | None = None
+) -> date | None:
+    """The date the words name, `None` when there is no such date. A weekday alone is the one
+    in the week of `talked`, the day being talked about, when that one is still to come."""
+    alone = (said.offset, said.number) == (None, None) and not said.next_week
+    if talked is not None and said.weekday is not None and alone:
+        near = day_near(said.weekday, talked, today)
+        if near is not None:
+            return near
     if said.offset is not None:
         return today + timedelta(days=said.offset)
     briefing = vocabulary.spoken[0].booking_briefing
@@ -79,10 +89,17 @@ def next_week_said(turns: Sequence[Turn], day: date, today: date) -> bool:
 
 
 def replaced_by(
-    day: date, turns: Sequence[Turn], today: date, vocabulary: Vocabulary, *, said: bool
+    day: date,
+    turns: Sequence[Turn],
+    today: date,
+    vocabulary: Vocabulary,
+    *,
+    said: bool,
+    talked: date | None = None,
 ) -> date | Retracted | None:
     """The day the caller's later words put in the place of `day`, `Retracted` when they only
-    rule it out, `None` when nothing replaces it. `said`: the code already said `day`."""
+    rule it out, `None` when nothing replaces it. `said`: the code already said `day`;
+    `talked`: the day whose week a weekday alone belongs to."""
     every = [(index, m) for index, turn in enumerate(turns) for m in turn.mentions]
     support = [i for i, (_, m) in enumerate(every) if not m.negated and matches(m, day, today)]
     if support:
@@ -110,7 +127,7 @@ def replaced_by(
         aside = turns[index].aside or elsewhere or mention.incidental
         if mention.filler or (aside and not mention.corrects) or matches(mention, day, today):
             continue
-        found = date_of(mention, today, vocabulary) or found
+        found = date_of(mention, today, vocabulary, talked) or found
     return found
 
 
@@ -125,7 +142,14 @@ def answered(
         picks |= {two[1]} if turn.second else set()
         if question.reason == "week_unclear":
             picks |= {min(two)} if turn.this_week else set()
-            picks |= {min(two) if negated else max(two) for negated in turn.next_week}
+            following = {day for day in two if day == next_week_day(day.weekday(), today)}
+            for negated in turn.next_week:
+                if following:
+                    picks |= set(two) - following if negated else following
+                elif negated:
+                    picks.add(min(two))
+                else:  # Next week's is neither of the two.
+                    return AnotherDay()
         another = False
         for mention in turn.mentions:
             hits = [day for day in two if matches(mention, day, today)]
