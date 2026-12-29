@@ -141,7 +141,11 @@ sequenceDiagram
    win: a day they replaced, or next week where the model and the words disagree, is asked about,
    and the answer is read from their words. A time counts only when the caller said it and has not
    replaced it: otherwise the code offers the free times, and "the first one" or "the last one" is
-   read from the times offered. Words the content does not list lead to a question, never to the day
+   read from the times offered. A caller who asks to hear the times again, for others or for a
+   part of the day gets them from the code too (`say_free_times`, only while a time is chosen;
+   morning, afternoon and evening end where the locale's spoken times say so): a long list goes on
+   with the ones not said, "the first one" is then the first just said, and every offered time
+   stays choosable. Words the content does not list lead to a question, never to the day
    or time the caller replaced, and the third question in a row offers the way out. A
    turn the model writes for the caller into its own reply ("userEl martes") is cut before it
    is spoken.
@@ -399,6 +403,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── named_day.py                   #   a weekday and a date that must match
 │   │   ├── free_ranges.py                 #   free starts as ranges, and why a time is not among them
 │   │   ├── spoken_free_times.py           #   the free starts in words, for the model and for the caller
+│   │   ├── times_asked_again.py           #   `say_free_times`: again, others or a part of the day
 │   │   ├── back_to_back.py                #   the start of a second service next to the first
 │   │   ├── spoken_lines.py                #   the lines the code says on entering a node
 │   │   ├── stall_count.py                 #   turns in a row that do not move the call forward
@@ -437,6 +442,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── booking_briefing_content.py    #   how the prompt states a business, and the register's words
 │   │   ├── unfinished_endings.py          #   the words that leave a caller's sentence open
 │   │   ├── spoken_moments.py              #   dates, times and the read-back in the locale's words
+│   │   ├── parts_of_day.py                #   the parts of the day a caller asks about
 │   │   ├── es/                            #   Spanish: system_prompt.md, booking_prompt.md,
 │   │   │                                  #   booking_flow.toml (node tasks), phrases.toml
 │   │   └── en/                            #   English, the same files (a call locked to
@@ -584,7 +590,7 @@ One golden dataset ([`evals/golden_dataset/`](evals/golden_dataset/)), measured 
 | Level | What it runs | Cost | When |
 |---|---|---|---|
 | **Reference conversations** | The active conversation-level golden cases (23) through the real pipeline, language lock and flow, with a scripted model and scripted speech over a loopback transport; checks what each call wrote and the language it was locked to | Free, no provider is called | Every change, in CI |
-| **Model evals** | The real model on the active model-level cases (50), three repetitions, scored by a judge model that reads the prompt and every tool result, against the stored baseline | About 0.85 USD per run with a judge request per criterion (measured 2026-11-20: 0.73 to 0.85 USD, the judge about two thirds); with the judge sending each conversation once with all its criteria (99 requests instead of 195), about 0.60 USD per run (measured 2026-12-26: 0.74 USD for 44 cases, the model under test about 0.38 of it; 0.62 USD for 40 cases on 2026-12-21); since 2026-12-28 the judge is asked at half price: 0.42 USD for 49 cases, by the usage of the evals' own key once it stopped rising (OpenRouter posts it late) | When the behaviour fingerprint changes |
+| **Model evals** | The real model on the active model-level cases (51), three repetitions, scored by a judge model that reads the prompt and every tool result, against the stored baseline | About 0.85 USD per run with a judge request per criterion (measured 2026-11-20: 0.73 to 0.85 USD, the judge about two thirds); with the judge sending each conversation once with all its criteria (99 requests instead of 195), about 0.60 USD per run (measured 2026-12-26: 0.74 USD for 44 cases, the model under test about 0.38 of it; 0.62 USD for 40 cases on 2026-12-21); since 2026-12-28 the judge is asked at half price: 0.42 USD for 49 cases, by the usage of the evals' own key once it stopped rising (OpenRouter posts it late) | When the behaviour fingerprint changes |
 
 ```bash
 uv run pytest tests/evals tests/snapshots                         # reference conversations, snapshots
@@ -609,7 +615,7 @@ uv run --env-file .env --group evals python -m evals.model_evals  # real model +
   the first baseline (ADR 0013).
 - **Selected cases while building.** `--only <case-id-or-tag>` (repeatable) runs only those
   active model-level cases, to check a change cheaply before the full run: `--only
-  several-services` runs 5 of the 50 cases, about 0.06 USD instead of 0.60. It compares that
+  several-services` runs 5 of the 51 cases, about 0.06 USD instead of 0.60. It compares that
   subset with the baseline of every case, its report says so, and it never stores a baseline:
   the full run measures the baseline once, when the change is done.
 - **One judge request per conversation.** The judge scores every criterion a case lists in one

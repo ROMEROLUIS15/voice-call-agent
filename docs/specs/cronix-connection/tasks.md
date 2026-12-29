@@ -377,6 +377,10 @@ What changes in Cronix is tracked here, not in Cronix's own specs, unless the ch
         `spoken_over`); the next occurrence names the cause. Suspected, not proven: a caller turn
         whose stop never arrived leaves the caller counted as speaking, so every read-back after
         it is spoken over from its first word.
+  - [ ] Asked for the free times again, the model reworded the ranges and gave a morning start
+        the wrong part of the day (a practice call, 2026-12-29). The code now says them
+        (`say_free_times`: again, others or a part of the day) and the task forbids the model to.
+        Golden case `free-times-asked-again-at-a-barbershop`; its model evals are pending.
 
 ## Plan from here (2026-10-31)
 

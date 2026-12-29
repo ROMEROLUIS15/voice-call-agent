@@ -30,11 +30,17 @@ def spoken_time(content: ConversationContent, moment: time) -> str:
     """'las tres y media de la tarde': the hour with its article, the minutes and the day part."""
     words = content.spoken_moments
     hour = words.hours[moment.hour % 12]
-    day_part = next(part for start, part in reversed(words.day_parts) if moment.hour >= start)
+    part = day_part(content, moment)
     if moment.minute == 0:
-        return words.on_the_hour.format(hour=hour, day_part=day_part)
+        return words.on_the_hour.format(hour=hour, day_part=part)
     minutes = words.minute_names.get(moment.minute, words.numbers[moment.minute])
-    return words.past_the_hour.format(hour=hour, minutes=minutes, day_part=day_part)
+    return words.past_the_hour.format(hour=hour, minutes=minutes, day_part=part)
+
+
+def day_part(content: ConversationContent, moment: time) -> str:
+    """The part of the day `moment` is said to be in: 'de la tarde', 'in the morning'."""
+    parts = reversed(content.spoken_moments.day_parts)
+    return next(part for start, part in parts if moment.hour >= start)
 
 
 def spoken_duration(content: ConversationContent, minutes: int) -> str:

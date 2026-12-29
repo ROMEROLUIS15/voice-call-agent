@@ -9,6 +9,7 @@ from voice_call_agent.booking_flow.flow_arguments import (
     ChangeLanguageArguments,
     CheckAvailabilityArguments,
     ProposeBookingArguments,
+    SayFreeTimesArguments,
     SelectStartArguments,
 )
 
@@ -18,6 +19,11 @@ FUNCTION_DESCRIPTIONS = {
         "is free. Call it as soon as the service and the day are known."
     ),
     "select_start": "Record the start time the caller chose, one of the free times offered.",
+    "say_free_times": (
+        "The caller asks to hear the free times again, which times or other times there are, or "
+        "whether there is anything in a part of the day. The system says them, you never do. For "
+        "one specific time use select_start; for another day use check_availability."
+    ),
     "propose_booking": (
         "Propose the booking of the chosen service, day and time under the name of the person "
         "it is for. The system then reads it to the caller and asks whether it is right."
@@ -51,6 +57,7 @@ def properties(arguments: type[BaseModel]) -> dict[str, Any]:
 _ARGUMENTS: dict[str, type[BaseModel]] = {
     "check_availability": CheckAvailabilityArguments,
     "select_start": SelectStartArguments,
+    "say_free_times": SayFreeTimesArguments,
     "propose_booking": ProposeBookingArguments,
     "change_language": ChangeLanguageArguments,
 }

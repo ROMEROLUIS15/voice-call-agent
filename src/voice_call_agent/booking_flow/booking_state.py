@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, time
 
+from voice_call_agent.conversation_content.parts_of_day import PartOfDay
 from voice_call_agent.scheduling_backend.scheduling_models import OpeningHours, ServiceOffering
 from voice_call_agent.write_guards.booking_guard import Proposed
 
@@ -19,6 +20,19 @@ class Slot:
 
 
 @dataclass(frozen=True)
+class AskedAgain:
+    """The last time the caller asked for the free times: what the code answered."""
+
+    part: PartOfDay | None
+    skipped: frozenset[time]
+    """The starts this answer leaves out of a long list: said before, to the same question."""
+    heard: frozenset[time]
+    """Every start said so far, this answer's included."""
+    said: tuple[time, ...]
+    """The starts this answer says: what "the first one" then refers to."""
+
+
+@dataclass(frozen=True)
 class TimeChoice:
     """The free starts of a day the caller chooses from, and the start asked for if taken."""
 
@@ -30,6 +44,7 @@ class TimeChoice:
     hours: OpeningHours | None
     """The day's opening hours, to say why `taken` is not offered."""
     """The caller's turns when the starts were offered: a start is chosen only after another."""
+    again: AskedAgain | None = None
 
 
 @dataclass(frozen=True)

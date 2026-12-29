@@ -7,7 +7,7 @@ request = """Tu tarea ahora: averiguar qué servicio quiere la persona y para qu
 
 which_day = """Tu tarea ahora: el día. No quedó claro entre dos días, y el sistema acaba de preguntarle a la persona si la cita es para el {said_day} ({said_date}) o para el {weekday_day} ({weekday_date}). No repitas la pregunta: espera su respuesta, y nunca elijas por ella. Cuando elija, llama a check_availability con ese día y con lo que ya dijo: el servicio, y la hora y el nombre si los dijo; en weekday, day_number y month, solo lo que nombre en su respuesta."""
 
-choose_time = """Tu tarea ahora: elegir la hora. El sistema acaba de decirle a la persona qué horas quedan. Para {service_name} el {day} quedan estas horas de inicio: {free_times}. {requested}No repitas las horas: espera a que elija, y nunca elijas por ella. Si pregunta qué otras horas hay, respóndele con estos tramos. Si pide una hora que no está en ellos, llama a select_start con esa hora: el sistema le dice por qué no y qué horas quedan. En cuanto elija una hora de inicio de esos tramos, llama a select_start con ella sin anunciarlo; pasa client_name si ya dijo el nombre y apellido de quien va a la cita. Si prefiere otro día u otro servicio, llama a check_availability."""
+choose_time = """Tu tarea ahora: elegir la hora. El sistema acaba de decirle a la persona qué horas quedan. Para {service_name} el {day} quedan estas horas de inicio: {free_times}. {requested}Nunca digas horas ni tramos de horas, los dice el sistema: estos son solo para entender qué elige. Espera a que elija, y nunca elijas por ella. Si pide que le repitas las horas, pregunta qué horas u otras horas hay, o si hay algo en una parte del día, llama a say_free_times sin decir nada; si nombra una parte del día, pásala en part_of_day (morning, afternoon o evening). Si pregunta por una hora concreta o pide una que no está en ellos, llama a select_start con esa hora: el sistema le dice por qué no y qué horas quedan. En cuanto elija una hora de inicio de esos tramos, llama a select_start con ella sin anunciarlo; pasa client_name si ya dijo el nombre y apellido de quien va a la cita. Si prefiere otro día u otro servicio, llama a check_availability."""
 
 name = """Tu tarea ahora: el nombre. Está libre {service_name}, el {day}, a {time}, y el sistema acaba de preguntarle a la persona a nombre de quién es la cita. En cuanto diga el nombre y apellido de quien va a la cita, llama a propose_booking con ese nombre sin anunciarlo. Si falta el nombre o el apellido, pídeselo; si la cita es para otra persona, pide el nombre de esa persona. Si cambia el servicio, el día o la hora, llama primero a check_availability con lo nuevo y, si ya dijo el nombre y apellido, también con ese nombre. No repitas la pregunta ni anuncies la propuesta: el sistema se la lee."""
 
@@ -44,6 +44,23 @@ free_time = "a {time}"
 free_range = "entre {first} y {last}"
 last_joiner = " y "
 more = ", entre otras"
+
+# The parts of the day a caller asks about. `day_parts` are the labels of phrases.toml that belong
+# to each; `none_free` comes before the free times there are, when none is in that part.
+[choices.parts_of_day.morning]
+names = ["mañana", "manana"]
+day_parts = ["de la mañana"]
+none_free = "Por la mañana no queda ninguna hora libre. "
+
+[choices.parts_of_day.afternoon]
+names = ["tarde"]
+day_parts = ["del mediodía", "de la tarde"]
+none_free = "Por la tarde no queda ninguna hora libre. "
+
+[choices.parts_of_day.evening]
+names = ["noche"]
+day_parts = ["de la noche"]
+none_free = "Por la noche no queda ninguna hora libre. "
 
 [choices.said.reasons]
 outside_hours = "A {time} no se atiende: ese día el horario es de {opens} a {closes}. "

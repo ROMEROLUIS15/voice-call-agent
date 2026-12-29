@@ -4,17 +4,28 @@ not answer)."""
 
 from collections.abc import Awaitable, Mapping
 from dataclasses import dataclass
+from datetime import date
 from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
 from voice_call_agent.conversation_content.content_loader import ConversationContent
+from voice_call_agent.conversation_content.spoken_moments import (
+    day_closed,
+    day_full,
+    spoken_day,
+)
 from voice_call_agent.observability.error_reporting import report_error
 from voice_call_agent.observability.error_taxonomy import ErrorCode
 from voice_call_agent.scheduling_backend.scheduling_errors import (
     SchedulingBackendError,
     SchedulingBackendUnavailableError,
+)
+from voice_call_agent.scheduling_backend.scheduling_models import (
+    AvailabilityResult,
+    AvailableSlots,
+    ClosedDay,
 )
 from voice_call_agent.write_guards.booking_guard import ConfirmationRefusal
 
@@ -48,16 +59,36 @@ class StepOutcome:
 
 
 def validated_arguments[ArgumentsT: BaseModel](
-    model: type[ArgumentsT], arguments: Mapping[str, Any]
+    model: type[ArgumentsT], arguments: Mapping[str, Any], *, context: object = None
 ) -> ArgumentsT | StepOutcome:
     """The validated arguments, or the answer that says which were wrong (never their values,
     which may hold a name)."""
     try:
-        return model.model_validate(arguments)
+        return model.model_validate(arguments, context=context)
     except ValidationError as error:
         fields = sorted({".".join(str(part) for part in item["loc"]) for item in error.errors()})
         report_error(ErrorCode.TOOL_ARGUMENTS_INVALID, fields=",".join(fields))
         return StepOutcome({"status": "invalid_arguments", "fields": fields}, None)
+
+
+def day_fields(content: ConversationContent, day: date, today: date) -> JsonObject:
+    """A day as a result carries it: the weekday is the code's, never the model's arithmetic."""
+    return {"day": day.isoformat(), "day_spoken": spoken_day(content, day, today)}
+
+
+def nothing_to_choose(
+    content: ConversationContent, result: AvailabilityResult, asked: date, today: date
+) -> StepOutcome:
+    """Where the conversation goes when a day's availability holds no start to choose: closed
+    and full days are said by the code."""
+    day = day_fields(content, asked, today)
+    if isinstance(result, ClosedDay):
+        said = day_closed(content, asked, today)
+        return StepOutcome({"status": result.kind, **day}, Step.REQUEST, said)
+    if not isinstance(result, AvailableSlots):
+        return StepOutcome({"status": result.kind, **day}, None)
+    said = day_full(content, asked, today)
+    return StepOutcome({"status": "no_free_starts", **day}, Step.REQUEST, said)
 
 
 def backend_unavailable(content: ConversationContent) -> StepOutcome:

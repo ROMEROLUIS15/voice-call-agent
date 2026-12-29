@@ -117,6 +117,9 @@ class Expectations(_Strict):
     """The write guards' decisions in the call trace, in order (conversation level)."""
     real_failures: tuple[str, ...] = ()
     """Real failure codes the case causes on purpose (a schedule that does not answer)."""
+    calls: tuple[str, ...] = ()
+    """Functions the model must call at some turn (model level): what the call writes does not
+    show that the code, not the model, answered."""
     outcome: CallOutcome
     identity_verified: bool
     agent_interrupted: bool = False
