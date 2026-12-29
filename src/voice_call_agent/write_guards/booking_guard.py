@@ -1,9 +1,10 @@
 """Booking proposals validated by code, executed only after the caller answered (ADR 0011).
 
-The model proposes; the code checks the proposal against what the backend returns at that moment
-(INV-3) and keeps it. A confirmation executes only a pending proposal of this call, unchanged
-(the model can only name it by its id), after a caller turn that followed it, and once: its id
-is the idempotency key (INV-2, INV-6). The code never reads the caller's words.
+The model proposes; the code checks the proposal against the availability the backend returned
+(INV-3; at most 30 s old, `scheduling_backend.recent_availability`) and keeps it. A
+confirmation executes only a pending proposal of this call, unchanged (the model can only name it
+by its id), after a caller turn that followed it, and once: its id is the idempotency key (INV-2,
+INV-6). The code never reads the caller's words.
 """
 
 from collections.abc import Callable, Sequence
@@ -142,7 +143,7 @@ class BookingGuard:
     async def propose(
         self, service_id: str, day: date, start: time, client_name: str
     ) -> Proposed | ProposalRefused:
-        """Validate a booking against the catalog and the availability read now.
+        """Validate a booking against the catalog and the day's availability as last read.
 
         Raises `SchedulingBackendError` when the availability cannot be read.
         """

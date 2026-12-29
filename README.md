@@ -135,7 +135,9 @@ sequenceDiagram
    turn the model writes for the caller into its own reply ("userEl martes") is cut before it
    is spoken.
 5. **Write.** The write guard validates the proposal against the backend's catalog and the
-   availability read at that moment. The booking runs only after a caller turn that followed the
+   day's availability: one read up to 30 seconds earlier is used again, so the caller does not
+   wait for it twice; any write forgets it, and the backend checks for a conflict again under a
+   lock when it books. The booking runs only after a caller turn that followed the
    read-back, its facts heard whole: a "sí" said over them books nothing and the code reads them
    again; an answer during the question that follows counts. Once per intent (ADR 0011).
    After three turns in a row that do not move the call forward, the code offers to try again or
@@ -393,7 +395,8 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   ├── scheduling_backend/                # the port to the system of record for appointments
 │   │   ├── scheduling_port.py             #   `SchedulingBackend`
 │   │   ├── scheduling_models.py           #   domain models, independent of any wire format
-│   │   └── scheduling_errors.py           #   infrastructure failures
+│   │   ├── scheduling_errors.py           #   infrastructure failures
+│   │   └── recent_availability.py         #   an availability just read is not asked for again
 │   ├── practice_schedule/                 # in-memory backend over fictitious businesses (development only)
 │   │   ├── in_memory_schedule.py          #   `SchedulingBackend` and `BusinessResolver` in memory
 │   │   ├── practice_catalog.py            #   the fictitious businesses, read once at startup

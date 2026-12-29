@@ -1,6 +1,6 @@
 # ADR 0011: Write proposals validated by code; the model judges the caller's confirmation
 
-*   **Status:** Accepted, changed 2026-10-27
+*   **Status:** Accepted, changed 2026-12-28
 *   **Date:** 2026-10-19
 
 ## Context
@@ -8,7 +8,7 @@ The agent writes to a system of record. A write must use real values (the call's
 
 ## Decision
 *   The model converses, asks for what is missing and proposes the write with a tool (`propose_booking` and, in v1.1, its reschedule and cancel counterparts).
-*   The code validates the proposal against the backend at that moment: the business is the call's (`CallSession`), the service belongs to the catalog the backend returned, the slot is in the availability the code reads for that day. It keeps the pending proposal and returns its id with a summary (service, day, time, name) that the agent reads aloud.
+*   The code validates the proposal against what the backend returned: the business is the call's (`CallSession`), the service belongs to the catalog the backend returned, the slot is in the availability the code read for that day, at most 30 s earlier. It keeps the pending proposal and returns its id with a summary (service, day, time, name) that the agent reads aloud.
 *   The model judges whether the caller's answer is a yes and, if so, confirms that proposal id. The code executes only a pending proposal of this call, unchanged since it was validated, after a caller turn that followed its read-back, and at most once: the proposal id is the idempotency key (contract §5).
 *   No rule in code classifies the caller's words or looks for the values in the transcript.
 
@@ -24,3 +24,5 @@ The agent writes to a system of record. A write must use real values (the call's
 
 ## Changes
 2026-10-27 · The conversation becomes a Pipecat Flows graph (ADR 0019): the write functions are offered only in the nodes that need them, and the confirmation node reads the proposal back with a fixed phrase from the code, the fallback this ADR named, because the model misread summaries and spoke for the caller. The validation of writes and the model's judgement of the caller's yes do not change.
+
+2026-12-28 · The availability a proposal is validated against may be one read up to 30 s earlier in the same call, instead of a new read: the caller waited about 0.5 s for the same answer twice. It is forgotten around any write, and the backend still checks for a conflict under a lock when it books.
