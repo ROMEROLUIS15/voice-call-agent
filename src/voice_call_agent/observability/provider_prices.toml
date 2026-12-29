@@ -2,7 +2,7 @@
 # provider changes its prices, update the values and bump `version`.
 # A model, voice or channel missing here makes the estimate incomplete, never invented.
 
-version = "2026-12-26.1"
+version = "2026-12-29.1"
 
 [stt_usd_per_minute]
 # https://deepgram.com/pricing (pay as you go), consulted 2026-12-26: Flux Multilingual, one
@@ -45,4 +45,6 @@ upstream = "Together"
 twilio = 0.0129
 # Browser practice calls: no carrier between the browser and the service.
 browser = 0.0
+# Calls from a client's call link page: no carrier either.
+client_link = 0.0
 # The business-side cost of WhatsApp calls was not verified: left out on purpose.

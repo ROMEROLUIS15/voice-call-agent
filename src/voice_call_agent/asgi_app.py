@@ -13,6 +13,13 @@ from starlette.types import ASGIApp
 
 from voice_call_agent.call_session.business_resolution import BusinessResolver
 from voice_call_agent.call_supervision.call_supervisor import CallSupervisor
+from voice_call_agent.call_transports.browser_webrtc.client_call_routes import (
+    CALL_OFFER_PATH,
+    CALL_PAGE_PATH,
+    CALL_PAGE_POLICY,
+    LINK_PATH,
+    build_client_call_router,
+)
 from voice_call_agent.call_transports.browser_webrtc.practice_routes import (
     OFFER_PATH,
     PRACTICE_PAGE_PATH,
@@ -76,6 +83,20 @@ def build_asgi_app(settings: ServiceSettings, components: ServiceComponents) -> 
     _add_health_routes(app, components.supervisor)
     rate_limited_paths = _mount_call_entries(app, settings, components)
     page_policies: dict[str, bytes] = {}
+    client_call = settings.client_call()
+    if client_call is not None:
+        app.include_router(
+            build_client_call_router(
+                components.supervisor,
+                components.conversation_runner,
+                components.business_resolver,
+                components.rate_limiter,
+                client_call,
+            )
+        )
+        rate_limited_paths |= {LINK_PATH, CALL_OFFER_PATH}
+        page_policies[CALL_PAGE_PATH] = CALL_PAGE_POLICY
+        logger.info("client call page enabled")
     if settings.browser_practice_enabled:
         app.include_router(
             build_practice_router(
@@ -155,7 +176,8 @@ def _mount_call_entries(
         )
         paths.add(WEBHOOK_PATH)
         logger.info("WhatsApp entry enabled")
-    if not paths and not settings.browser_practice_enabled:
+    other_entries = settings.browser_practice_enabled or settings.client_call() is not None
+    if not paths and not other_entries:
         logger.warning("no call entry configured; check the phone-line and WhatsApp variables")
     return frozenset(paths)
 

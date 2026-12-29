@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Llamada</title>
+  <link rel="stylesheet" href="/call/page.css">
+  <script src="/call/call.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1 id="business-name"></h1>
+    <p id="call-status" role="status" aria-live="polite"></p>
+    <button id="start-call" type="button" disabled>Llamar</button>
+    <button id="hang-up" type="button" disabled hidden>Colgar</button>
+    <audio id="agent-voice" autoplay playsinline></audio>
+  </main>
+</body>
+</html>

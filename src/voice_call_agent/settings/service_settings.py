@@ -13,6 +13,7 @@ from limits import parse
 from pydantic import Field, HttpUrl, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from voice_call_agent.settings.client_call_settings import ClientCallVariables
 from voice_call_agent.settings.development_only import refuse_development_only
 from voice_call_agent.settings.sections import (
     CallSupervisionSettings,
@@ -25,9 +26,7 @@ from voice_call_agent.settings.sections import (
     LanguageModelSettings,
     LogFormat,
     LogSettings,
-    PracticeLinesSpec,
     ReasoningEffort,
-    SchedulingApiSettings,
     SchedulingBackendKind,
     ServerSettings,
     SpeechSettings,
@@ -41,7 +40,7 @@ from voice_call_agent.settings.sections import (
 from voice_call_agent.settings.settings_errors import IncompleteSettingsError, UnsafeSettingsError
 
 
-class ServiceSettings(BaseSettings):
+class ServiceSettings(ClientCallVariables, BaseSettings):
     """Environment variables of the service. Documented in `.env.example`."""
 
     model_config = SettingsConfigDict(
@@ -92,12 +91,6 @@ class ServiceSettings(BaseSettings):
 
     browser_practice_enabled: bool = False
     """Practice calls from a browser on this machine (development only, ADR 0015)."""
-    scheduling_backend: SchedulingBackendKind = SchedulingBackendKind.NONE
-    scheduling_api_url: HttpUrl | None = None
-    scheduling_api_signing_secret: SecretStr | None = None
-    scheduling_api_region: str = Field(default="", pattern=r"^([a-z]{2}-[a-z]+-[0-9])?$")
-    practice_lines: PracticeLinesSpec = ""
-
     max_concurrent_calls: int = 10
     shutdown_grace_seconds: float = 300.0
 
@@ -140,14 +133,16 @@ class ServiceSettings(BaseSettings):
             self.whatsapp_app_secret,
             self.whatsapp_verify_token,
         )
-        self._check_scheduling_api()
+        production = self.environment is DeploymentEnvironment.PRODUCTION
+        self.check_scheduling_api(production=production)
+        self.check_client_call()
         eager = self.stt_eager_eot_threshold
         if eager is not None and eager >= self.stt_eot_threshold:
             raise ValueError(
                 "STT_EAGER_EOT_THRESHOLD must be below STT_EOT_THRESHOLD: a prediction needs less "
                 "confidence than the end of turn it comes before"
             )
-        if self.environment is DeploymentEnvironment.PRODUCTION:
+        if production:
             refuse_development_only(
                 {
                     "BROWSER_PRACTICE_ENABLED": self.browser_practice_enabled,
@@ -251,26 +246,6 @@ class ServiceSettings(BaseSettings):
 
     def call_trace_log(self) -> CallTraceLogSettings:
         return CallTraceLogSettings(path=self.call_trace_log_path)
-
-    def _check_scheduling_api(self) -> None:
-        url, secret = self.scheduling_api_url, self.scheduling_api_signing_secret
-        if self.scheduling_backend is SchedulingBackendKind.API and (url is None or secret is None):
-            raise IncompleteSettingsError(
-                "SCHEDULING_BACKEND=api needs SCHEDULING_API_URL and SCHEDULING_API_SIGNING_SECRET"
-            )
-        if url and url.scheme != "https" and self.environment is DeploymentEnvironment.PRODUCTION:
-            raise UnsafeSettingsError("SCHEDULING_API_URL must use https outside development")
-
-    def scheduling_api(self) -> SchedulingApiSettings | None:
-        """The scheduling backend's HTTP API when it is the chosen backend; `None` otherwise."""
-        url, secret = self.scheduling_api_url, self.scheduling_api_signing_secret
-        if self.scheduling_backend is not SchedulingBackendKind.API or not (url and secret):
-            return None  # Not chosen; an incomplete choice is refused at startup.
-        return SchedulingApiSettings(
-            base_url=str(url).rstrip("/"),
-            signing_secret=secret,
-            region=self.scheduling_api_region or None,
-        )
 
     def conversation_transcripts(self) -> ConversationTranscriptSettings | None:
         """Where calls leave their transcripts, or `None`: no transcripts."""

@@ -15,6 +15,8 @@ class CallChannel(StrEnum):
     TWILIO = "twilio"
     BROWSER = "browser"
     """Practice calls from a browser on the developer's machine; development only."""
+    CLIENT_LINK = "client_link"
+    """A business's client calling from a signed link's page."""
 
 
 class TenantAlreadyResolvedError(Exception):
@@ -38,17 +40,19 @@ class CallSession(BaseModel):
     """Business resolved by the scheduling backend. Fixed once resolved (INV-1)."""
     business_context: BusinessContext | None = None
     """What the backend returned about that business: its catalog, hours and greeting."""
+    max_duration_secs: float | None = None
+    """Longest the call may last before the agent's side ends it; `None`: no limit."""
 
     @property
     def identity_verified(self) -> bool:
-        """Meta verifies the WhatsApp number; a phone caller ID can be spoofed and a browser
-        practice call's number is fictitious (INV-4)."""
+        """Meta verifies the WhatsApp number; a phone caller ID can be spoofed, a browser
+        practice call's number is fictitious and a call link can be forwarded (INV-4)."""
         return self.channel is CallChannel.WHATSAPP
 
     @property
     def line_kind(self) -> str:
-        """How a scheduling backend names the entry: a browser practice call dials a practice
-        line as a phone does."""
+        """How a scheduling backend names the entry: a browser practice call and a call link
+        reach a business's line as a phone does."""
         return "whatsapp" if self.channel is CallChannel.WHATSAPP else "twilio"
 
     def resolve_business(

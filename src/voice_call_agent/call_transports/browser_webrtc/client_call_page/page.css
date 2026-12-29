@@ -1,0 +1,63 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+}
+
+main {
+  box-sizing: border-box;
+  width: min(100%, 24rem);
+  padding: 1.5rem;
+  text-align: center;
+}
+
+h1 {
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+#call-status {
+  min-height: 4.5em;
+  line-height: 1.5;
+}
+
+button {
+  display: block;
+  width: 100%;
+  min-height: 4rem;
+  margin-top: 0.75rem;
+  border: 0;
+  border-radius: 0.75rem;
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+button[hidden] {
+  display: none;
+}
+
+#start-call {
+  background: #146c43;
+}
+
+#hang-up {
+  background: #b02a37;
+}
+
+button:disabled {
+  opacity: 0.45;
+}
+
+button:focus-visible {
+  outline: 3px solid currentcolor;
+  outline-offset: 3px;
+}

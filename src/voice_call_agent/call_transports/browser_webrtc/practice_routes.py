@@ -8,30 +8,19 @@ from importlib import resources
 
 from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import HTMLResponse, JSONResponse
-from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
 from pydantic import BaseModel, ConfigDict
 
-from voice_call_agent.call_session.business_resolution import BusinessResolved, BusinessResolver
-from voice_call_agent.call_session.session import CallSession
+from voice_call_agent.call_session.business_resolution import BusinessResolver
 from voice_call_agent.call_session.session_builders import build_browser_session
 from voice_call_agent.call_supervision.call_supervisor import CallSupervisor
+from voice_call_agent.call_transports.browser_webrtc.browser_call import BrowserCallEndpoints
 from voice_call_agent.call_transports.browser_webrtc.peer_connection import (
     CONNECT_TIMEOUT_SECONDS,
     BrowserOffer,
     answer_offer,
-    close_peer,
-    wait_until_connected,
-)
-from voice_call_agent.call_transports.pipecat_webrtc_transport import (
-    WEBRTC_AUDIO_FORMAT,
-    build_webrtc_transport,
 )
 from voice_call_agent.observability.error_reporting import report_error
 from voice_call_agent.observability.error_taxonomy import ErrorCode
-from voice_call_agent.scheduling_backend.scheduling_errors import (
-    SchedulingBackendError,
-    SchedulingBackendUnavailableError,
-)
 from voice_call_agent.speech_pipeline.conversation_runner import ConversationRunner
 
 PRACTICE_PAGE_PATH = "/practice"
@@ -80,7 +69,7 @@ def build_practice_router(
     return router
 
 
-class BrowserPracticeEndpoints:
+class BrowserPracticeEndpoints(BrowserCallEndpoints):
     """The practice page and the offer that starts a call from it."""
 
     def __init__(
@@ -94,13 +83,17 @@ class BrowserPracticeEndpoints:
         script: str,
         connect_timeout_seconds: float,
     ) -> None:
-        self._supervisor = supervisor
-        self._conversation_runner = conversation_runner
-        self._business_resolver = business_resolver
+        super().__init__(
+            supervisor,
+            conversation_runner,
+            business_resolver,
+            connect_timeout_seconds=connect_timeout_seconds,
+            entry="browser",
+            not_connected=ErrorCode.PRACTICE_CALL_NOT_CONNECTED,
+        )
         self._practice_lines = practice_lines
         self._page = page
         self._script = script
-        self._connect_timeout_seconds = connect_timeout_seconds
 
     async def practice_page(self) -> Response:
         return HTMLResponse(self._page)
@@ -122,60 +115,13 @@ class BrowserPracticeEndpoints:
         }:
             report_error(ErrorCode.REQUEST_INVALID, entry="browser")
             return Response(status_code=status.HTTP_400_BAD_REQUEST)
-        slot = self._supervisor.try_reserve()
-        if slot is None:
-            report_error(ErrorCode.CALL_REJECTED_NO_SLOT, entry="browser")
-            return Response(status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
-        try:
-            connection, answer = await answer_offer(offer)
-        except ValueError as error:
-            slot.release()
-            report_error(ErrorCode.REQUEST_INVALID, error=error, entry="browser")
-            return Response(status_code=status.HTTP_400_BAD_REQUEST)
-        except BaseException:
-            slot.release()
-            raise
+        answered = await self._answer_in_a_slot(lambda: answer_offer(offer))
+        if isinstance(answered, Response):
+            return answered
+        slot, connection, answer = answered
         session = build_browser_session(f"practice-{uuid.uuid4().hex}", offer.dialed_number)
         self._supervisor.launch(slot, self._converse(connection, session))
         return JSONResponse(answer.model_dump())
-
-    async def _converse(self, connection: SmallWebRTCConnection, session: CallSession) -> None:
-        """Hold the call once the browser connects, then close its peer."""
-        try:
-            if not await wait_until_connected(connection, self._connect_timeout_seconds):
-                report_error(ErrorCode.PRACTICE_CALL_NOT_CONNECTED, call_id=session.call_id)
-                return
-            session, startup_error = await self._with_business(session)
-            transport = build_webrtc_transport(connection)
-            await self._conversation_runner.run(
-                transport, session, WEBRTC_AUDIO_FORMAT, startup_error=startup_error
-            )
-        finally:
-            await close_peer(connection)
-
-    async def _with_business(self, session: CallSession) -> tuple[CallSession, ErrorCode | None]:
-        """The session with the resolved business, and any reported error for its call trace.
-
-        The backend decides from the practice line the page dialed, as it does from a phone-line
-        call's dialed number; without one, the practice schedule picks its default business.
-        Unresolved, the call goes on without a business and nothing can be written
-        (constitution §3).
-        """
-        if self._business_resolver is None:
-            return session, None
-        try:
-            resolution = await self._business_resolver.resolve_call_business(session)
-        except SchedulingBackendError as error:
-            code = (
-                ErrorCode.SCHEDULING_BACKEND_UNAVAILABLE
-                if isinstance(error, SchedulingBackendUnavailableError)
-                else ErrorCode.SCHEDULING_BACKEND_REJECTED
-            )
-            report_error(code, error=error, call_id=session.call_id)
-            return session, code
-        if isinstance(resolution, BusinessResolved):
-            return session.resolve_business(resolution.business_id, resolution.context), None
-        return session, None
 
 
 def _is_loopback(host: str | None) -> bool:

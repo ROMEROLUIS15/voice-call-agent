@@ -7,7 +7,7 @@ Cross-cutting decisions of the voice call agent. Decisions local to one module l
 | [0001](0001-separate-service-from-the-scheduling-backend.md) | Separate service from the scheduling backend | Accepted |
 | [0002](0002-python-and-pipecat-for-the-voice-engine.md) | Python and Pipecat for the voice engine | Accepted |
 | [0003](0003-cascaded-speech-architecture.md) | Cascaded speech architecture (STT → LLM → TTS) | Accepted |
-| [0004](0004-two-call-entries-over-one-engine.md) | Two call entries over one engine | Accepted, amended by 0015 |
+| [0004](0004-two-call-entries-over-one-engine.md) | Two call entries over one engine | Accepted, amended by 0015, changed 2026-12-29 |
 | [0006](0006-names-by-function-and-ports-for-external-systems.md) | Names by function and ports for external systems | Accepted |
 | [0007](0007-own-security-headers-middleware.md) | Own security headers middleware | Accepted |
 | [0008](0008-security-checks-shared-by-developers-and-ci.md) | Security checks shared by developers and CI | Accepted |
@@ -22,6 +22,7 @@ Cross-cutting decisions of the voice call agent. Decisions local to one module l
 | [0019](0019-pipecat-first-the-conversation-is-a-flows-graph.md) | Pipecat first: the conversation is a Pipecat Flows graph | Accepted |
 | [0020](0020-default-language-model-chosen-by-measurement.md) | The default language model, chosen by measurement: DeepSeek V4.1 Flash on Together | Accepted |
 | [0021](0021-the-agent-answers-in-the-caller-s-language.md) | The agent answers in the caller's language, locked on their first turn | Accepted |
+| [0022](0022-client-call-page-opened-from-a-signed-link.md) | A client call page opened from a signed link | Accepted |
 
 ## Process
 

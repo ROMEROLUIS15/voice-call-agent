@@ -32,6 +32,7 @@ from voice_call_agent.call_session.business_resolution import BusinessResolved
 from voice_call_agent.call_session.session import CallChannel, CallSession
 from voice_call_agent.call_session.session_builders import (
     build_browser_session,
+    build_client_link_session,
     build_twilio_session,
     build_whatsapp_session,
 )
@@ -220,6 +221,9 @@ def _session_of(case: GoldenCase) -> tuple[CallSession, AudioFormat]:
             return build_twilio_session(call_id, CALLER_PHONE, BUSINESS_PHONE), TWILIO_AUDIO_FORMAT
         case CallChannel.BROWSER:
             return build_browser_session(call_id), WEBRTC_AUDIO_FORMAT
+        case CallChannel.CLIENT_LINK:
+            session = build_client_link_session(call_id, CALLER_PHONE, BUSINESS_PHONE)
+            return session, WEBRTC_AUDIO_FORMAT
 
 
 def _require_an_available_model(

@@ -531,6 +531,23 @@ now every business is in Latin America, so every call starts in Spanish
   theirs, as in any call (ADR 0021). With its golden cases, and the model evals if what the model
   reads changes.
 
+## Stage H: the client call page, opened from a link in the chat
+
+A business's client talks to the agent from a link Cronix sends them (ADR 0022, contract §9).
+
+- [x] **H1 · The page and its routes** (this repository, 2026-12-29): the signed link, `/call`,
+  the limits per link and per client, the longest duration, STUN, and a command that makes a link
+  in development. Tested with aiortc as the browser, on one machine.
+- [ ] **H2 · Cronix sends the link** (Cronix repository): sign it as contract §9 says, with the
+  business's voice line, the client's phone and a short expiry, when the client asks to call; the
+  shared secret set on both sides; the line in `phone_agent_lines`.
+- [ ] **H3 · Deployment**: a server with `https` and a public address that receives WebRTC's UDP,
+  `CLIENT_CALL_LINK_SECRET`, `ALLOWED_HOSTS` and a shared `RATE_LIMIT_STORAGE_URI` if more than one
+  instance runs.
+- [ ] **H4 · Trial over mobile data on Android and iPhone**: open the link from the chat (the
+  in-app browser and the phone's browser), allow the microphone, book, hang up from each side.
+  Record whether it connects without a TURN relay, the latency and the audio.
+
 ## Open questions
 
 - The wait for an answer to "¿Algo más?" (3 s) counts only the speech-to-text's turns. In a

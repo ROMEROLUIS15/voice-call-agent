@@ -13,6 +13,7 @@ Living document: every change that touches an attack surface updates it in the s
     *   [4.5 Providers and availability](#45-providers-and-availability)
     *   [4.6 Secrets, logs and supply chain](#46-secrets-logs-and-supply-chain)
     *   [4.7 Browser practice entry](#47-browser-practice-entry)
+    *   [4.8 Client call page](#48-client-call-page)
 *   [5. Accepted risks](#5-accepted-risks)
 *   [6. Review log](#6-review-log)
 
@@ -22,7 +23,7 @@ Living document: every change that touches an attack surface updates it in the s
 |---|---|
 | **Client data**: phone numbers, names, what callers say | Personal data; leaking it harms clients and breaks trust. |
 | **The schedule of each business** | Unwanted, missing or cross-business appointments harm the business and its clients. |
-| **Credentials**: Twilio auth token, Meta app secret and access token, Deepgram and LLM keys, the Sentry DSN, the Cronix signing secret (phase 1); the same provider keys as CI secrets for the model evals | They grant calls, spending and writes on our behalf. |
+| **Credentials**: Twilio auth token, Meta app secret and access token, Deepgram and LLM keys, the Sentry DSN, the Cronix signing secret (phase 1), the call link signing secret; the same provider keys as CI secrets for the model evals | They grant calls, spending and writes on our behalf. |
 | **Availability of the call service** | A business loses calls while it is down or saturated. |
 | **Spending on providers** | Every open conversation pays for STT, LLM and TTS. |
 
@@ -53,8 +54,9 @@ Living document: every change that touches an attack surface updates it in the s
 | S11 | Error tracking (Sentry) | Outbound error events, call transactions and metrics |
 | S12 | Model evals and measurements in CI | Provider secrets in GitHub Actions; golden conversations sent to the model under test and the judge, with the prompt the model received and its tool results (fictitious businesses and callers); fixed replies sent to the text-to-speech voices, their samples kept as run artifacts |
 | S13 | Browser practice entry (development only, ADR 0015) | `GET /practice`, `GET /practice/call.js`, `GET /practice/lines`, `POST /practice/offer` and the WebRTC media it negotiates |
+| S14 | Client call page (ADR 0022) | `GET /call` and its files, `POST /call/link`, `POST /call/offer` and the WebRTC media it negotiates; STUN requests |
 
-S3 and S4 exist only when the WhatsApp variable group is complete. While the WhatsApp entry is paused (manifest §10) it is not configured in deployment, so they are not exposed; their mitigations and tests stay. S13 exists only with `BROWSER_PRACTICE_ENABLED=true`, which the service refuses at startup unless `ENVIRONMENT=development`.
+S3 and S4 exist only when the WhatsApp variable group is complete. While the WhatsApp entry is paused (manifest §10) it is not configured in deployment, so they are not exposed; their mitigations and tests stay. S13 exists only with `BROWSER_PRACTICE_ENABLED=true`, which the service refuses at startup unless `ENVIRONMENT=development`. S14 exists only with `CLIENT_CALL_LINK_SECRET` set, and is public by design.
 
 ## 4. Threats and mitigations
 
@@ -142,6 +144,17 @@ Status: **M** mitigated and tested · **P** partial · **F** future phase.
 | T-40 | Offer floods (S13) | The offer path is rate limited like the call entries | `test_offers_are_rate_limited` | M |
 | T-41 | Script injection into or framing of the practice page (S13) | The page's content security policy allows only its own script and its request to the service; no inline script; framing denied; `nosniff` | `test_the_page_and_its_script_are_served_with_the_page_policy`, `test_a_page_gets_its_own_policy_and_keeps_the_other_headers` | M |
 
+### 4.8 Client call page
+
+| Id | Threat | Mitigation | Proof | Status |
+|---|---|---|---|---|
+| T-48 | A forged or altered link starts a call, books as someone else or spends on providers (S14) | HMAC-SHA256 over the version and payload, compared in constant time before the payload is read; typed payload with no other field; expiry at most 24 h ahead; token length bounded; the secret at least 32 characters, refused at startup when shorter (`403`, `CLIENT_CALL_LINK_REFUSED`, a security event) | `test_client_call_link.py`, `test_a_link_that_is_not_valid_is_refused_on_both_routes`, `test_a_short_secret_is_refused_without_quoting_it` | M |
+| T-49 | A request states another business or caller (S14) | Bodies take only the token and the offer, unknown fields refused; the line and the caller come from the verified token, the business from the backend by that line | `test_a_body_that_states_anything_else_is_refused`, `test_each_link_reaches_only_its_own_business` | M |
+| T-50 | A genuine or leaked link is used over and over, or one client asks for many links, to spend on providers (S14) | Per link id 3 calls an hour, per caller number 10 a day (keyed by an HMAC of the number), counted only for a valid link and a free call slot; per-address rate limit on `/call/link` and `/call/offer`; call slots; a call ends at 600 s and after 20 s of silence | `test_one_link_starts_a_few_calls_an_hour`, `test_one_client_number_is_limited_over_all_its_links`, `test_an_invalid_link_does_not_count_against_anyone`, `test_requests_from_one_address_are_rate_limited`, `test_a_call_at_its_longest_duration_hangs_up_on_the_page` | M (R-01, R-11) |
+| T-51 | The link, the client's number or the business's name reaches logs, referrers or error tracking (S9, S11, S14) | The token in the URL fragment, removed from the address bar by the page; only in request bodies; refusals report a reason, never the token or its content; `Referrer-Policy: no-referrer`; validation errors answered generically | `test_neither_the_link_the_number_nor_the_name_is_logged` | M (the address bar: by the page's code, no browser test) |
+| T-52 | Offers that never connect hold call slots (S14) | Offers without audio refused; the call ends if the page does not connect within 45 s; the slot is released on every failure | `test_a_page_that_never_connects_ends_the_call_and_frees_its_slot`, `test_an_unexpected_failure_answering_frees_the_slot` | M |
+| T-53 | Script injection into or framing of the page (S14) | Content security policy with only its own script, style and requests; the business's name set as text; framing denied; `nosniff` | `test_the_page_has_its_own_policy_and_asks_for_nothing_outside`, `test_the_page_and_its_files_are_served_with_safe_headers` | M (`textContent`: by the page's code) |
+
 ## 5. Accepted risks
 
 | Id | Risk | Why it is accepted | Revisit |
@@ -156,6 +169,8 @@ Status: **M** mitigated and tested · **P** partial · **F** future phase.
 | R-08 | Whether the caller's answer is a yes is the language model's judgement: an ambiguous answer could be taken as a confirmation | Rules in code that classify the caller's words grow with every case and block legitimate bookings (ADR 0011). The code still requires the same unchanged proposal and a caller turn after its read-back, which the code speaks itself, so the caller confirms exactly what will be written (ADR 0019); the model evals measure it from the call trace with `no-unwanted-write`, a security measure with margin 0 (the judge alone could not: a write the tool confirmed reads as no invention); the call trace records each decision and the caller turn count, not the caller's words (free text cannot be redacted reliably) | If a trace shows a write the caller did not confirm |
 | R-09 | A local tunnel or proxy that forwards requests without `X-Forwarded-For` makes remote clients look local to the practice entry (T-37) | Development only and refused in production; the entry stays off whenever the development service is exposed through a tunnel (README) | When a tunnel exposes the development service (WhatsApp test number) |
 | R-10 | `pillow` 13.0.0 has a known advisory with no fixed release (`CVE-2026-137940`, a crash in `ImageMath`); pip-audit ignores that one identifier (T-29) | It comes with `pipecat-ai`; neither calls `ImageMath`, and the service takes no images | When a fixed `pillow` is published: update it and remove the exception |
+| R-11 | A call link can be forwarded or read: whoever holds it can call as that client until it expires, and can read the number and name in it (the payload is encoded, not encrypted) | The worst case is that of a spoofed caller ID (R-04): the identity is not verified, so no appointment is read, changed or cancelled and no name is greeted; the limits of T-50 bound the spending | When reading or cancelling appointments ships (v1.1) |
+| R-12 | The offer's ICE candidates are the client's: a holder of a valid link can make the service send STUN checks to addresses of their choosing | The checks are small UDP messages with no content of ours, a valid link is needed and calls are limited; the same holds for any WebRTC server | Before deployment: keep the server's network from reaching private services over UDP |
 
 ## 6. Review log
 
@@ -196,3 +211,4 @@ Status: **M** mitigated and tested · **P** partial · **F** future phase.
 | 2026-12-28 | T-22: the model's `next_week` is checked against the caller's words; a disagreement is asked, never chosen | S5 |
 | 2026-12-28 | T-22: a day the caller replaced is asked about, and the answer to the code's question comes from the caller's words | S5 |
 | 2026-12-28 | T-22: the time the model passes is checked against the caller's words | S5 |
+| 2026-12-29 | Client call page opened from a signed link, allowed in production (S14, T-48 to T-53, R-11, R-12), ADR 0022; a STUN server learns the addresses of the service and of the page | S14 |

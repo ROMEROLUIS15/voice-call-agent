@@ -2,8 +2,9 @@
 
 A real-time voice agent that answers a business's phone calls and books appointments by talking
 with the caller, in Spanish or English: the caller's first words pick the language. It runs one cascaded speech engine (speech-to-text → language model →
-text-to-speech) on [Pipecat](https://docs.pipecat.ai) and serves two call entries: a **phone line**
-(Twilio Media Streams) and **WhatsApp** (Cloud API Calling over WebRTC). Its first scheduling
+text-to-speech) on [Pipecat](https://docs.pipecat.ai) and serves three call entries: a **phone line**
+(Twilio Media Streams), **WhatsApp** (Cloud API Calling over WebRTC) and a **client call page**
+opened from a signed link (WebRTC in the client's browser). Its first scheduling
 backend is Cronix, reached through a signed HTTP contract.
 
 The design rule behind every module: **the model understands and phrases; the code owns the facts
@@ -41,6 +42,7 @@ they just heard.
 | Booking by voice | Works against the in-memory practice schedule and against a local Cronix through its signed API |
 | Phone line (Twilio) | Built and tested; not offered to Venezuelan callers, who would pay an international call (manifest §10) |
 | WhatsApp | Built and tested; the target entry. **Paused** until Meta's business verification raises the number's messaging limit to the 2,000 daily recipients *Calling* requires; voice work waits for it |
+| Client call page | Built and tested on one machine (ADR 0022). The scheduling system does not send the link yet, it is not deployed and it has not been tried from a phone on mobile data |
 | Browser practice entry | Development only: talk to the agent from this machine's microphone |
 | Latency | Above the 1.0 s p50 target on practice calls (turn p50 2.06 s, p90 3.13 s, five calls since 2026-11-20 with the stall fallback; p90 was 5.84 s before it); being lowered step by step |
 
@@ -84,7 +86,10 @@ sequenceDiagram
 
 1. **Entry.** The transport validates the provider's signature, rejects repeated or stale events and
    admits the call against the instance's concurrency limit.
-2. **Business.** On the phone line each business has its own number, so the dialed number
+   From the client call page there is no webhook: the signed link is verified, limited per link and
+   per caller, and a call slot reserved.
+2. **Business.** A call link carries the business's line and the client's number, and the backend
+   resolves the business from the line, as it does on the phone line. On the phone line each business has its own number, so the dialed number
    identifies it before the greeting. WhatsApp's number is shared, so the business comes from the
    caller's session or client record, and the agent asks when it cannot be decided. The code
    works out from the business's greeting whether the caller is addressed with tú or usted, and
@@ -169,7 +174,8 @@ sequenceDiagram
    for 3 seconds after a booking gets the goodbye and the call ends
    (`booking_flow/farewell.py`). Elsewhere, a call in which nobody speaks for 20 seconds is
    ended, on every entry, as a safety net (Pipecat's idle timeout, `CALL_ENDED_BY_SILENCE`;
-   `speech_pipeline/call_ending.py`). Closing each speech connection waits at most 0.5 s for the
+   `speech_pipeline/call_ending.py`). A call from the client call page is also ended at its longest
+   duration (10 minutes by default, `CALL_ENDED_BY_MAX_DURATION`). Closing each speech connection waits at most 0.5 s for the
    provider, so a stalled one does not hold the hang-up. On WhatsApp, a call the caller did not
    end is also terminated through the Graph API.
 
@@ -180,7 +186,7 @@ flowchart TB
     subgraph Entries["call_transports/ — the only place that knows the channel"]
         T[twilio_media_streams]
         W[whatsapp_calling]
-        B[browser_webrtc<br/>development only]
+        B[browser_webrtc<br/>client call page · practice]
     end
 
     Entries --> S["call_session/<br/>CallSession: channel, business, identity"]
@@ -225,6 +231,7 @@ The full architecture, invariants (INV-1 to INV-8) and latency budget are in the
 | **OpenRouter** | The language model `deepseek/deepseek-v4.1-flash`, routed to Together and, when Together fails or sends nothing within `LLM_STALL_TIMEOUT_SECONDS`, to CoreWeave and then DigitalOcean (ADR 0020); also the judge of the model evals. Its connection is opened while the greeting plays with a free request that carries no call data (also with Groq and OpenAI, not with Google) | `LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY` | Every call (default provider) |
 | Groq, Google, OpenAI | Alternative language model providers, used to measure candidates | `LLM_PROVIDER`, `LLM_MODEL` and the provider's key | Optional |
 | **Cronix** | Scheduling backend: business resolution, availability, booking, end of call ([contract](docs/specs/cronix-phone-api-contract.md)) | `SCHEDULING_BACKEND=api`, `SCHEDULING_API_URL`, `SCHEDULING_API_SIGNING_SECRET`, `SCHEDULING_API_REGION` | Real bookings |
+| STUN server | Lets the client call page and the service find their public addresses; it carries no audio. Default: a public one | `WEBRTC_STUN_URLS` | Client call page |
 | **Twilio** | Phone-line entry (Media Streams) | `PUBLIC_BASE_URL`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Phone calls |
 | **Meta WhatsApp Cloud API** | WhatsApp Calling entry (WebRTC) | `WHATSAPP_*` (all four or none) | WhatsApp calls (paused) |
 | **Sentry** | Error tracking, one transaction per call, metrics and alerts | `SENTRY_DSN` | Optional; recommended in production |
@@ -321,6 +328,42 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 3. Call from the chat's call icon. The server validates `X-Hub-Signature-256`, accepts the call
    and negotiates WebRTC.
 
+### 6. Client call page (ADR 0022)
+
+A page a business's client opens from a signed link, with the business's name and a Call button.
+Unlike the practice entry it is allowed in production. It is mounted when
+`CLIENT_CALL_LINK_SECRET` is set (at least 32 characters) and needs a `SCHEDULING_BACKEND`.
+
+To try it locally, add to the practice settings in `.env`:
+
+```bash
+CLIENT_CALL_LINK_SECRET=<at least 32 random characters>
+```
+
+Start the service and make a link (fictitious numbers):
+
+```bash
+uv run python -m voice_call_agent.call_transports.browser_webrtc.client_call_link \
+  --line +13055550101 --caller +13055550177 --business-name "Barbería Local" \
+  --base-url http://localhost:8000
+```
+
+Open the printed URL. `--minutes` sets how long it works (60 by default, at most 1440). The
+format another system signs is in the
+[contract](docs/specs/cronix-phone-api-contract.md#9-client-call-link).
+
+| Setting | Default | Effect |
+|---|---|---|
+| `CLIENT_CALL_LINK_SECRET` | empty (entry off) | Signs and verifies the links |
+| `CLIENT_CALL_LINK_RATE_LIMIT` | `3/hour` | Calls one link may start |
+| `CLIENT_CALL_CALLER_RATE_LIMIT` | `10/day` | Calls one client number may start, over all its links |
+| `CLIENT_CALL_MAX_DURATION_SECONDS` | `600` | A longer call is ended (`CALL_ENDED_BY_MAX_DURATION`) |
+| `WEBRTC_STUN_URLS` | `stun:stun.l.google.com:19302` | STUN servers of the service and the page |
+
+In a deployment: serve it over `https` (a browser gives the microphone to no other page, except on
+`localhost`), list the public host in `ALLOWED_HOSTS`, and let the server receive WebRTC's UDP
+traffic. There is no TURN relay: a network that blocks UDP cannot connect.
+
 ### After a call
 
 | Where | What it shows |
@@ -356,9 +399,14 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   │   ├── call_event_freshness.py    #     replay protection for call events
 │   │   │   ├── call_admission.py          #     admits a call against this instance's call slots
 │   │   │   └── call_acceptance.py         #     accept, reject or terminate through the Graph API, WebRTC
-│   │   └── browser_webrtc/                #   development practice entry (ADR 0015)
-│   │       ├── practice_routes.py         #     the practice page, its script, the lines it dials, the offer
+│   │   └── browser_webrtc/                #   calls from a browser: client call page and practice entry
+│   │       ├── browser_call.py            #     what both share: the slot, the business, the call
 │   │       ├── peer_connection.py         #     the browser's WebRTC peer
+│   │       ├── client_call_routes.py      #     the client call page, the link check, the offer (ADR 0022)
+│   │       ├── client_call_link.py        #     signs and verifies a call link; makes one in development
+│   │       ├── client_call_limits.py      #     calls per link and per client number
+│   │       ├── client_call_page/          #     the page, its script, style and texts (page_texts.json)
+│   │       ├── practice_routes.py         #     the practice page, its script, the lines it dials, the offer (ADR 0015)
 │   │       └── practice_page/             #     the page and its script (static files)
 │   ├── call_session/                      # what the engine knows about a call, whatever the channel
 │   │   ├── session.py                     #   `CallSession`: channel, business, caller phone, identity
@@ -376,7 +424,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── conversation_runner.py         #   one call from greeting to hang-up, with its trace
 │   │   ├── conversation_start.py          #   the flow or greeting that starts, and the language change
 │   │   ├── call_plan.py                   #   what a call says and can do: prompt, greeting, booking flow
-│   │   ├── call_ending.py                 #   silence limit, unanswered goodbye, caller's hang-up
+│   │   ├── call_ending.py                 #   silence limit, longest duration, unanswered goodbye, hang-up
 │   │   ├── unheard_caller.py              #   asks again a caller whose turn brought no words
 │   │   ├── audio_format.py                #   the audio format each transport fixes
 │   │   ├── line_hearing.py                #   whether a line of the code was heard whole
@@ -478,6 +526,8 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   └── settings/                          # typed configuration from environment variables
 │       ├── service_settings.py            #   reads the environment (and `.env` in development)
 │       ├── sections.py                    #   one section per component
+│       ├── scheduling_variables.py    #   the scheduling backend's variables
+│       ├── client_call_settings.py    #   the client call page's variables
 │       ├── development_only.py            #   settings refused in production, with the reason
 │       └── settings_errors.py             #   configuration errors
 ├── evals/                                 # quality measurement (not shipped)
@@ -522,7 +572,8 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   ├── practice_catalogs.py               # two fictitious businesses and a fixed clock
 │   ├── write_guard_fixtures.py            # a booking guard over the practice schedule
 │   ├── call_trace_factory.py              # call traces for tests
-│   ├── browser_peer.py                    # the browser's side of a practice call (aiortc)
+│   ├── browser_peer.py                    # the browser's side of a browser call (aiortc)
+│   ├── client_call_links.py               # the client call page's settings and signed links
 │   ├── whatsapp_payloads.py               # Meta webhook payloads and signatures
 │   └── sentry_capture.py                  # a Sentry transport that keeps envelopes in memory
 ├── docs/                                  # specs, ADRs, threat model, alerts, golden dataset
@@ -559,6 +610,11 @@ fixed (constitution §16).
 If the scheduling backend fails to resolve the business at the start of a browser practice call,
 the completed call trace includes the same error code as the initial report. The call still
 continues without a business and cannot book.
+
+The client call page reports a refused link (`CLIENT_CALL_LINK_REFUSED`, with its reason), a used
+up limit (`CLIENT_CALL_LIMIT_REACHED`), a page that never connected (`CLIENT_CALL_NOT_CONNECTED`)
+and a call cut at its longest duration (`CALL_ENDED_BY_MAX_DURATION`), never with the link, the
+number or the business's name. Its calls are traced as `client_link`.
 
 Personal data is redacted from traces and logs. Credentials never reach a log: every record's
 `Authorization` header value is redacted before any sink, and the `websockets` library, which
@@ -656,6 +712,7 @@ Details: [golden dataset](docs/evals/golden-dataset.md).
 | HTTP | Security headers on every response, no `Server` header, CORS closed, trusted hosts, no API docs in production, error responses that reveal nothing |
 | Limits | Rate limits per client address and route; request bodies and WebSocket messages capped at 64 KiB |
 | Secrets | Environment variables only, loaded as `SecretStr`; never in code, logs or errors; gitleaks (with `.gitleaks.toml`) on every commit and on the whole history in CI |
+| Client call link | HMAC-signed, at most 24 h, verified before it is read; in the URL fragment, never logged; the business and the client come only from it; calls limited per link and per client, and cut at a longest duration. It can be forwarded: the caller's identity is not verified |
 | Development surfaces | The practice entry, practice schedule, transcripts and log file are refused outside development |
 
 Behind a proxy, set `TRUSTED_PROXY_ADDRESSES` and `ALLOWED_HOSTS`; with several instances, a
