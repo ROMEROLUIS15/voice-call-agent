@@ -7,13 +7,16 @@ from pipecat.services.ai_service import AIService
 from pipecat.services.openai.base_llm import OpenAILLMSettings
 from pipecat.services.openai.llm import OpenAILLMService
 
+from voice_call_agent.adapters.language_model_providers.early_connection import (
+    EarlyConnectingLLMService,
+)
 from voice_call_agent.adapters.language_model_providers.openai_compatible_timeouts import (
     with_request_timeout,
 )
 from voice_call_agent.settings.sections import LanguageModelSettings
 
 
-class TimeBoundOpenAILLMService(OpenAILLMService):
+class TimeBoundOpenAILLMService(EarlyConnectingLLMService, OpenAILLMService):
     """`OpenAILLMService` whose HTTP client has an explicit request timeout."""
 
     def __init__(

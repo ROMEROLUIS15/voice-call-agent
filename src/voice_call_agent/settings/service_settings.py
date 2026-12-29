@@ -59,7 +59,7 @@ class ServiceSettings(BaseSettings):
     stt_model: str = "flux-general-multi-v1.5"
     stt_eot_threshold: float = Field(default=0.8, ge=0.5, le=1.0)
     """Flux's end-of-turn confidence: higher waits longer before answering (manifest §10)."""
-    stt_eot_timeout_ms: int = Field(default=2500, ge=500, le=10_000)
+    stt_eot_timeout_ms: int = Field(default=3500, ge=500, le=10_000)
     """Silence after which Flux ends the turn whatever its confidence (manifest §10)."""
     stt_eager_eot_threshold: float | None = Field(default=None, ge=0.3, le=0.9)
     """Flux's predicted end of turn: the model starts on a prediction above this confidence and
