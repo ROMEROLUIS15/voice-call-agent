@@ -120,7 +120,16 @@ sequenceDiagram
    and not after a booking (`speech_pipeline/unheard_caller.py`).
    The model is told the business's date and the time the call started; a day of another year
    than the current one is always said with its year ("…de dos mil veintisiete").
-4. **Conversation.** A Pipecat Flows graph (ADR 0019): request → which day (when a weekday and a
+4. **Conversation.** A turn that stops on an unfinished sentence ("para el", "no, mejor",
+   "actually") stays open up to 2.5 s more: the speech-to-text can close a turn while the caller
+   is still thinking. If they go on, both parts are one turn; if not, the model answers then. A
+   turn holds twice at most, and a voice still heard when the time runs out is waited for, as
+   long again at most. Other turns end as before. The trade-off: a finished sentence that ends
+   on a listed word waits that long too (`speech_pipeline/turn_hold.py`,
+   `unfinished_phrase.py`; the words of both languages in `phrases.toml`). Not held with Flux's
+   eager end of turn (`STT_EAGER_EOT_THRESHOLD`).
+
+   A Pipecat Flows graph (ADR 0019): request → which day (when a weekday and a
    date disagree, or the words leave two days) → choose a time → name → confirm → booked or not booked. Each node gives the
    model one task and only its functions; the code moves on each function's result. The code
    works the day out from the caller's words, and only from words the caller said, in Spanish or
@@ -358,6 +367,8 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── pipeline_assembly.py           #   transport → STT → LLM → TTS → transport
 │   │   ├── language_lock.py               #   locks the call's language on the first turn, moves it later
 │   │   ├── spoken_locale.py               #   which language a turn's words are clearly in
+│   │   ├── unfinished_phrase.py           #   whether what was said stops mid-sentence
+│   │   ├── turn_hold.py                   #   keeps such a turn open a little longer
 │   │   ├── conversation_runner.py         #   one call from greeting to hang-up, with its trace
 │   │   ├── conversation_start.py          #   the flow or greeting that starts, and the language change
 │   │   ├── call_plan.py                   #   what a call says and can do: prompt, greeting, booking flow
@@ -424,6 +435,7 @@ With the `WHATSAPP_*` group empty the entry is not mounted. To resume it:
 │   │   ├── business_briefing.py           #   the booking prompt filled in with the call's business;
 │   │   │                                  #   the register (tú or usted) from its greeting
 │   │   ├── booking_briefing_content.py    #   how the prompt states a business, and the register's words
+│   │   ├── unfinished_endings.py          #   the words that leave a caller's sentence open
 │   │   ├── spoken_moments.py              #   dates, times and the read-back in the locale's words
 │   │   ├── es/                            #   Spanish: system_prompt.md, booking_prompt.md,
 │   │   │                                  #   booking_flow.toml (node tasks), phrases.toml
@@ -531,7 +543,7 @@ fixed (constitution §16).
 | Signal | What it holds | Where |
 |---|---|---|
 | **Error codes** | Every error has a code and a kind (real failure or expected outcome), defined in `observability/error_taxonomy.py` and reported through `report_error` | Structured JSON logs; Sentry issues for real failures |
-| **Call trace** | One per call: prompt and model versions, the language the call was locked to (`locked_locale`, also a Sentry tag and metric attribute), the final transcripts per detected language (`detected_languages`), latency per turn and per segment (from Pipecat's latency breakdown), provider usage, estimated cost, which upstream served each model response, write decisions, the duration of each backend request, and the ends of turn Flux predicted and withdrew (`eager_turns`, with `STT_EAGER_EOT_THRESHOLD`) | `var/call_traces.jsonl` (`CALL_TRACE_LOG_PATH`); a Sentry transaction per call |
+| **Call trace** | One per call: prompt and model versions, the language the call was locked to (`locked_locale`, also a Sentry tag and metric attribute), the final transcripts per detected language (`detected_languages`), latency per turn and per segment (from Pipecat's latency breakdown), provider usage, estimated cost, which upstream served each model response, write decisions, the duration of each backend request, the ends of turn Flux predicted and withdrew (`eager_turns`, with `STT_EAGER_EOT_THRESHOLD`), and the turns held on an unfinished sentence and those the caller went on in (`held_turns`) | `var/call_traces.jsonl` (`CALL_TRACE_LOG_PATH`); a Sentry transaction per call |
 | **Backend timing** | Each scheduling request: operation, start, duration, outcome | The trace's `backend_requests`; Sentry `scheduling.request` spans and the `voice.scheduling.request` metric |
 | **Event loop stalls** | Where the loop was blocked | `EVENT_LOOP_STALLED` error code |
 | **Alerts** | Production monitors | [`docs/observability/alerts.md`](docs/observability/alerts.md) |

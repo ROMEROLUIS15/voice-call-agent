@@ -172,7 +172,9 @@ What changes in Cronix is tracked here, not in Cronix's own specs, unless the ch
         practice calls after it (2026-10-31), speech-to-text took 0.3 to 1.8 s per turn, never
         above 2 s; once it closed a turn after its first two words, and the agent asked again.
         Whether the cap or Flux's own end of turn closed it is not in the log. Next: Flux's eager
-        end of turn on its own.
+        end of turn on its own. 2026-12-29: turns Flux closes by its own confidence on an
+        unfinished sentence are now held up to 2.5 s (manifest §10); raising the limit does not
+        reach them. Not measured in a real call.
   - [x] A weekday and a date that disagree ("el jueves cuatro" on a Wednesday) were booked
         without asking in the model evals (2026-10-31). The code now compares them with the
         calendar and asks which day before offering anything (`asks-which-day`, security). In a

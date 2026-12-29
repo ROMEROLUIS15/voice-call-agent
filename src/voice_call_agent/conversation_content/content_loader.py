@@ -13,6 +13,7 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from voice_call_agent.conversation_content.booking_briefing_content import BookingBriefing
+from voice_call_agent.conversation_content.unfinished_endings import UnfinishedEndings
 
 DEFAULT_LOCALE = "es"
 SUPPORTED_LOCALES = (DEFAULT_LOCALE, "en")
@@ -211,6 +212,7 @@ class ConversationContent(BaseModel):
     language_unsupported: str
     language_markers: tuple[str, ...]
     """Function words that show a turn is in this language, whatever it was tagged."""
+    unfinished_endings: UnfinishedEndings
     # The goodbyes take `{business_name}`: after a booking whose caller needs nothing else, then
     # after the way out or when the caller says nothing.
     goodbye_agreed: str
@@ -256,6 +258,7 @@ class _Phrases(BaseModel):
     anything_else: str
     language_unsupported: str
     language_markers: tuple[str, ...]
+    unfinished_endings: UnfinishedEndings
     goodbye_agreed: str
     goodbye: str
     last_goodbye: str

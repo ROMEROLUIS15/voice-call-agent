@@ -19,6 +19,8 @@ from pipecat.services.tts_service import TTSService
 from pipecat.services.websocket_service import WebsocketService
 from pipecat.transports.base_transport import BaseTransport
 
+from voice_call_agent.speech_pipeline.turn_hold import TurnHold, hold_unfinished_turns
+
 SPEECH_CLOSE_TIMEOUT_SECS = 0.5
 """How long closing a speech connection waits for the provider to acknowledge it. The `EndFrame`,
 and with it the hang-up, waits for each in turn: at Pipecat's 2 s each, a practice call whose
@@ -69,11 +71,13 @@ async def assemble_speech_pipeline(
     context: LLMContext | None = None,
     language_lock: FrameProcessor | None = None,
     user_idle_secs: float = 0.0,
+    turn_hold: TurnHold | None = None,
 ) -> AssembledPipeline:
     """Build the pipeline of one call. `context` is the conversation the model sees, for
     whoever needs it once the call ends; a booking flow sets its functions. `language_lock`
     goes right after the speech-to-text, to see each final transcript before the model does.
-    `user_idle_secs` arms the user idle detection from the agent's first line; zero: not yet."""
+    `user_idle_secs` arms the user idle detection from the agent's first line; zero: not yet.
+    `turn_hold` keeps a turn that stops on an unfinished sentence open a little longer."""
     # Building the VAD loads its ONNX model (~150 ms measured): keep it off the event loop,
     # where other calls are streaming audio.
     vad = await asyncio.to_thread(factories.create_vad)
@@ -89,10 +93,13 @@ async def assemble_speech_pipeline(
         add_tool_change_messages=True,
     )
     lock = [language_lock] if language_lock is not None else []
+    stt = _bounded_closing(factories.create_stt())
+    if turn_hold is not None:
+        hold_unfinished_turns(stt, turn_hold)
     pipeline = Pipeline(
         [
             transport.input(),
-            _bounded_closing(factories.create_stt()),
+            stt,
             *lock,
             aggregators.user(),
             language_model,

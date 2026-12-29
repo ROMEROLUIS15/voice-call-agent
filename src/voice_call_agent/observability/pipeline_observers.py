@@ -1,8 +1,9 @@
-"""Pipeline observers that feed the call trace: provider usage, caller turns, predicted ends of
-turn, provider errors and replies that said nothing."""
+"""Pipeline observers that feed the call trace: provider usage, caller turns, predicted and held
+ends of turn, provider errors and replies that said nothing."""
 
 from collections import Counter
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 
 from pipecat.frames.frames import (
     EagerEndOfTurnCancelFrame,
@@ -14,6 +15,7 @@ from pipecat.frames.frames import (
     LLMFullResponseStartFrame,
     LLMTextFrame,
     MetricsFrame,
+    SystemFrame,
     TranscriptionFrame,
     UserStoppedSpeakingFrame,
 )
@@ -24,7 +26,7 @@ from pipecat.services.llm_service import LLMService
 from pipecat.services.stt_service import STTService
 from pipecat.services.tts_service import TTSService
 
-from voice_call_agent.observability.call_trace import EagerTurns, ProviderUsage
+from voice_call_agent.observability.call_trace import EagerTurns, HeldTurns, ProviderUsage
 from voice_call_agent.observability.error_reporting import report_error
 from voice_call_agent.observability.error_taxonomy import ErrorCode
 
@@ -85,6 +87,30 @@ class EagerTurnObserver(BaseObserver):
             self._pending = False
         elif isinstance(frame, UserStoppedSpeakingFrame):
             self._pending = False
+
+
+@dataclass
+class TurnHeldFrame(SystemFrame):
+    """A turn stopped on an unfinished sentence and is kept open (`speech_pipeline.turn_hold`)."""
+
+
+@dataclass
+class HeldTurnContinuedFrame(SystemFrame):
+    """The caller went on while their turn was held; sent once per turn."""
+
+
+class HeldTurnObserver(BaseObserver):
+    """Counts the turns held and those the caller went on in."""
+
+    def __init__(self) -> None:
+        super().__init__(observe_every_push=False)
+        self.turns = HeldTurns()
+
+    async def on_push_frame(self, data: FramePushed) -> None:
+        if isinstance(data.frame, TurnHeldFrame):
+            self.turns.held += 1
+        elif isinstance(data.frame, HeldTurnContinuedFrame):
+            self.turns.continued += 1
 
 
 class ProviderErrorObserver(BaseObserver):
