@@ -25,6 +25,9 @@ from pipecat.services.openrouter.llm import (
     OpenRouterProviderPreferences,
 )
 
+from voice_call_agent.adapters.language_model_providers.early_connection import (
+    EarlyConnectingLLMService,
+)
 from voice_call_agent.adapters.language_model_providers.first_token_guard import (
     CompletionStream,
     FirstTokenGuard,
@@ -63,7 +66,7 @@ ANY_PROVIDER_WITHOUT_DATA_COLLECTION = OpenRouterProviderPreferences(
 for a call, where the first token decides."""
 
 
-class TimeBoundOpenRouterLLMService(OpenRouterLLMService):
+class TimeBoundOpenRouterLLMService(EarlyConnectingLLMService, OpenRouterLLMService):
     """`OpenRouterLLMService` whose HTTP client has an explicit request timeout."""
 
     def __init__(

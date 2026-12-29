@@ -6,13 +6,16 @@ from openai import AsyncOpenAI
 from pipecat.services.ai_service import AIService
 from pipecat.services.groq.llm import GroqLLMService, GroqLLMSettings
 
+from voice_call_agent.adapters.language_model_providers.early_connection import (
+    EarlyConnectingLLMService,
+)
 from voice_call_agent.adapters.language_model_providers.openai_compatible_timeouts import (
     with_request_timeout,
 )
 from voice_call_agent.settings.sections import LanguageModelSettings
 
 
-class TimeBoundGroqLLMService(GroqLLMService):
+class TimeBoundGroqLLMService(EarlyConnectingLLMService, GroqLLMService):
     """`GroqLLMService` whose HTTP client has an explicit request timeout."""
 
     def __init__(
