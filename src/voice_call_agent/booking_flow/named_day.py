@@ -66,7 +66,8 @@ def day_said(
     In order: a day named from today ("mañana"); a day number, with its month if one was named,
     the next such date from today on; a weekday of next week, in the coming Monday-to-Sunday
     week; a weekday alone, the next one from tomorrow on, so "el lunes" said on a Monday is next
-    week's. A weekday that does not match the day is left to `day_question`.
+    week's (once a day was talked about, `day_discussed` may take that day's week). A weekday
+    that does not match the day is left to `day_question`.
     """
     if relative_day is not None:
         offset = RELATIVE_DAYS.get(relative_day.strip().casefold())
@@ -80,8 +81,25 @@ def day_said(
     if weekday is None:
         raise UnknownNamedDayError(["weekday"] if next_week else _DAY_FIELDS)
     if next_week:
-        return today + timedelta(days=7 - today.weekday() + weekday)
+        return next_week_day(weekday, today)
+    return coming_day(weekday, today)
+
+
+def coming_day(weekday: int, today: date) -> date:
+    """The next day with that weekday, from tomorrow on."""
     return today + timedelta(days=(weekday - today.weekday() - 1) % 7 + 1)
+
+
+def next_week_day(weekday: int, today: date) -> date:
+    """The day with that weekday in the coming Monday-to-Sunday week."""
+    return today + timedelta(days=7 - today.weekday() + weekday)
+
+
+def day_near(weekday: int, talked: date, today: date) -> date | None:
+    """The day with that weekday in the Monday-to-Sunday week of `talked`, `None` when it is
+    not after today."""
+    day = talked + timedelta(days=weekday - talked.weekday())
+    return day if day > today else None
 
 
 def day_question(
